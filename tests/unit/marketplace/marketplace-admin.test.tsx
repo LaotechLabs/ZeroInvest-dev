@@ -25,12 +25,20 @@ describe('Module M4: Open Marketplace, Comparison & Admin UI', () => {
     const client = resetMockPlatformClient();
     render(<MarketplaceExplorer client={client} />);
 
-    // Wait for offerings to load
+    // Wait for offerings to load in default Table View
     await waitFor(() => {
+      expect(screen.getByTestId('marketplace-offering-table')).toBeInTheDocument();
       expect(
         screen.getByText(/Abans Dual Advantage PP-MLD \(Series 175\)/i)
       ).toBeInTheDocument();
     });
+
+    // Sort by Min Ticket and verify Table -> Cards toggle works
+    fireEvent.click(screen.getByRole('button', { name: /Min Ticket/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Cards$/i }));
+    expect(screen.queryByTestId('marketplace-offering-table')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Table$/i }));
+    expect(screen.getByTestId('marketplace-offering-table')).toBeInTheDocument();
 
     // Filter Under ₹1 Lakh (MFs & ETFs)
     fireEvent.click(screen.getByRole('button', { name: /Under ₹1 Lakh \(MFs & ETFs\)/i }));

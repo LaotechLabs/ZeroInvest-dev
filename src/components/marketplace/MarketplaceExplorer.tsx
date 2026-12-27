@@ -11,10 +11,12 @@ import {
   FilterX,
   GitCompareArrows,
   HeartHandshake,
+  LayoutGrid,
   RotateCcw,
   Search,
   SlidersHorizontal,
   Sparkles,
+  Table2,
   Trash2,
   X,
 } from 'lucide-react';
@@ -54,6 +56,7 @@ import {
   TicketPreset,
 } from './filterUtils';
 import { OfferingCard } from './OfferingCard';
+import { OfferingTable } from './OfferingTable';
 import { OfferingDetailModal } from './OfferingDetailModal';
 import { ComparisonModal } from './ComparisonModal';
 
@@ -109,6 +112,7 @@ export function MarketplaceExplorer({
   const [preferences, setPreferences] = useState<UserPreferences>(EMPTY_PREFERENCES);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
   const [showPrefDrawer, setShowPrefDrawer] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
 
   const [filters, setFilters] = useState<MarketplaceFilters>(() => ({
     ...DEFAULT_MARKETPLACE_FILTERS,
@@ -836,6 +840,42 @@ export function MarketplaceExplorer({
                     <span>Reset All Filters ({activeFilterCount})</span>
                   </button>
                 ) : null}
+
+                {/* Table / Cards View Switcher (Defaults to Table View for instant comparison) */}
+                <div
+                  role="group"
+                  aria-label="Catalog display mode"
+                  className="inline-flex rounded-full border border-hairline-md bg-white p-0.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === 'table'}
+                    onClick={() => setViewMode('table')}
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition',
+                      viewMode === 'table'
+                        ? 'bg-plum text-white'
+                        : 'text-ink-muted hover:text-royal'
+                    )}
+                  >
+                    <Table2 className="h-3.5 w-3.5 stroke-[1.5]" />
+                    <span>Table</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === 'cards'}
+                    onClick={() => setViewMode('cards')}
+                    className={clsx(
+                      'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition',
+                      viewMode === 'cards'
+                        ? 'bg-plum text-white'
+                        : 'text-ink-muted hover:text-royal'
+                    )}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5 stroke-[1.5]" />
+                    <span>Cards</span>
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -962,6 +1002,15 @@ export function MarketplaceExplorer({
                   </PillButton>
                 </div>
               </DataCard>
+            ) : viewMode === 'table' ? (
+              <OfferingTable
+                offerings={filteredOfferings}
+                preferences={preferences}
+                compareIds={compareIds}
+                onTogglePreferOffering={handleTogglePreferOffering}
+                onInspect={setInspectedOffering}
+                onToggleCompare={handleToggleCompare}
+              />
             ) : (
               <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
                 {filteredOfferings.map((offering) => (
