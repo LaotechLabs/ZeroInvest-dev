@@ -3,23 +3,31 @@
  * Zero hardcoded secrets — reads from process.env with safe placeholder detection.
  */
 
+function nonPlaceholder(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.includes('your-project-ref') || trimmed.includes('your-supabase-')) {
+    return undefined;
+  }
+  return trimmed;
+}
+
 export function getSupabaseUrl(): string | undefined {
-  return process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  return nonPlaceholder(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL);
 }
 
 export function getSupabaseAnonKey(): string | undefined {
-  return process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return nonPlaceholder(process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
 export function getSupabaseServiceRoleKey(): string | undefined {
-  return process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return nonPlaceholder(process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 export function hasLiveSupabaseConfig(): boolean {
   const url = getSupabaseUrl();
   const key = getSupabaseServiceRoleKey() || getSupabaseAnonKey();
   if (!url || !key) return false;
-  if (url.includes('your-project-ref') || key.includes('your-supabase-')) return false;
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
