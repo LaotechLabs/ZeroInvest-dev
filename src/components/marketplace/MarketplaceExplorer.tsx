@@ -1,0 +1,1101 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import clsx from 'clsx';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Compass,
+  FilterX,
+  GitCompareArrows,
+  HeartHandshake,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { PlatformApiClient } from '@/contracts/api';
+import {
+  AuthUserSession,
+  InstrumentType,
+  Offering,
+  RiskLevel,
+  TIER_META,
+  TierId,
+  UserPreferences,
+} from '@/contracts/domain';
+import { getPlatformClient, subscribeMockState } from '@/contracts/mocks';
+import {
+  Badge,
+  DataCard,
+  DisclaimerFooter,
+  Header,
+  INSTRUMENT_FRIENDLY_META,
+  PillButton,
+  RoyalHero,
+} from '@/components/ui';
+import {
+  ALL_INSTRUMENT_TYPES,
+  applyMarketplaceFilters,
+  countActiveFilters,
+  countUserPreferences,
+  DEFAULT_MARKETPLACE_FILTERS,
+  explainZeroMatchFilters,
+  LOCKIN_PRESET_OPTIONS,
+  LockinPreset,
+  MarketplaceFilters,
+  POPULAR_CROSS_CATEGORY_MIX_IDS,
+  RISK_FILTER_OPTIONS,
+  TICKET_PRESET_OPTIONS,
+  TicketPreset,
+} from './filterUtils';
+import { OfferingCard } from './OfferingCard';
+import { OfferingDetailModal } from './OfferingDetailModal';
+import { ComparisonModal } from './ComparisonModal';
+
+export interface MarketplaceExplorerProps {
+  client?: PlatformApiClient;
+  initialTier?: TierId;
+  fromPlannerOverride?: boolean;
+}
+
+type UndoToastState =
+  | {
+      kind: 'preferences';
+      message: string;
+      snapshot: UserPreferences;
+    }
+  | {
+      kind: 'compare';
+      message: string;
+      snapshot: string[];
+    };
+
+const EMPTY_PREFERENCES: UserPreferences = {
+  preferredOfferingIds: [],
+  preferredInstrumentTypes: [],
+  preferredPartners: [],
+};
+
+function parseTierParam(raw: string | null | undefined): TierId | null {
+  if (raw === '1') return 1;
+  if (raw === '2') return 2;
+  if (raw === '3') return 3;
+  return null;
+}
+
+export function MarketplaceExplorer({
+  client: providedClient,
+  initialTier,
+  fromPlannerOverride,
+}: MarketplaceExplorerProps) {
+  const client = useMemo(() => providedClient ?? getPlatformClient(), [providedClient]);
+  const searchParams = useSearchParams();
+
+  const urlTier = parseTierParam(searchParams?.get('tier'));
+  const activePlannerTier = initialTier ?? urlTier;
+  const isFromPlanner =
+    fromPlannerOverride ?? (searchParams?.get('from') === 'planner' || Boolean(urlTier));
+
+  const [catalog, setCatalog] = useState<Offering[]>([]);
+  const [asOfSummary, setAsOfSummary] = useState<string>('2026-12-18');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [session, setSession] = useState<AuthUserSession | null>(null);
+  const [preferences, setPreferences] = useState<UserPreferences>(EMPTY_PREFERENCES);
+  const [showPrefDrawer, setShowPrefDrawer] = useState<boolean>(false);
+
+  const [filters, setFilters] = useState<MarketplaceFilters>(() => ({
+    ...DEFAULT_MARKETPLACE_FILTERS,
+    tier: activePlannerTier ?? 'ALL',
+  }));
+
+  // Sync URL tier param if it changes dynamically
+  useEffect(() => {
+    if (activePlannerTier) {
+      setFilters((prev) =>
+        prev.tier === activePlannerTier ? prev : { ...prev, tier: activePlannerTier }
+      );
+    }
+  }, [activePlannerTier]);
+
+  const [inspectedOffering, setInspectedOffering] = useState<Offering | null>(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearUndoTimer = useCallback(() => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  }, []);
+
+  const triggerUndoToast = useCallback(
+    (toast: UndoToastState) => {
+      clearUndoTimer();
+      setUndoToast(toast);
+      undoTimerRef.current = setTimeout(() => {
+        setUndoToast(null);
+        undoTimerRef.current = null;
+      }, 5000);
+    },
+    [clearUndoTimer]
+  );
+
+  useEffect(() => {
+    return () => clearUndoTimer();
+  }, [clearUndoTimer]);
+
+  const loadMarketplaceData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [offeringsRes, currentSession, savedPrefs] = await Promise.all([
+        client.listOfferings(),
+        client.getSession(),
+        client.getPreferences(),
+      ]);
+      setCatalog(offeringsRes.offerings);
+      if (offeringsRes.asOfSummary) {
+        setAsOfSummary(offeringsRes.asOfSummary);
+      }
+      setSession(currentSession);
+      setPreferences(savedPrefs);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load the Investment Explorer catalog right now.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [client]);
+
+  useEffect(() => {
+    void loadMarketplaceData();
+  }, [loadMarketplaceData]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeMockState(() => {
+      void Promise.all([client.getSession(), client.getPreferences()])
+        .then(([s, p]) => {
+          setSession(s);
+          setPreferences(p);
+        })
+        .catch(() => {
+          // ignore transient sync errors
+        });
+    });
+    return unsubscribe;
+  }, [client]);
+
+  // Dynamic Partner List from Catalog
+  const partnerOptions = useMemo(() => {
+    const partners = Array.from(new Set(catalog.map((o) => o.partner)));
+    return partners.sort((a, b) => a.localeCompare(b));
+  }, [catalog]);
+
+  // Instant <100ms client-side unified filtering
+  const filteredOfferings = useMemo(
+    () => applyMarketplaceFilters(catalog, filters),
+    [catalog, filters]
+  );
+
+  const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
+  const prefCount = useMemo(() => countUserPreferences(preferences), [preferences]);
+
+  const comparedOfferings = useMemo(
+    () =>
+      compareIds
+        .map((id) => catalog.find((o) => o.id === id))
+        .filter((o): o is Offering => Boolean(o)),
+    [catalog, compareIds]
+  );
+
+  // Preference mutations
+  const persistPreferences = useCallback(
+    async (next: UserPreferences) => {
+      setPreferences(next);
+      try {
+        const saved = await client.savePreferences(next);
+        setPreferences(saved);
+      } catch {
+        // retain optimistic UI
+      }
+    },
+    [client]
+  );
+
+  const handleTogglePreferOffering = useCallback(
+    (offeringId: string) => {
+      const exists = preferences.preferredOfferingIds.includes(offeringId);
+      const nextIds = exists
+        ? preferences.preferredOfferingIds.filter((id) => id !== offeringId)
+        : [...preferences.preferredOfferingIds, offeringId];
+      void persistPreferences({
+        ...preferences,
+        preferredOfferingIds: nextIds,
+      });
+    },
+    [persistPreferences, preferences]
+  );
+
+  const handleTogglePreferPartner = useCallback(
+    (partner: string) => {
+      const exists = preferences.preferredPartners.includes(partner);
+      const nextPartners = exists
+        ? preferences.preferredPartners.filter((p) => p !== partner)
+        : [...preferences.preferredPartners, partner];
+      void persistPreferences({
+        ...preferences,
+        preferredPartners: nextPartners,
+      });
+    },
+    [persistPreferences, preferences]
+  );
+
+  const handleTogglePreferCategory = useCallback(
+    (instrumentType: InstrumentType) => {
+      const exists = preferences.preferredInstrumentTypes.includes(instrumentType);
+      const nextTypes = exists
+        ? preferences.preferredInstrumentTypes.filter((t) => t !== instrumentType)
+        : [...preferences.preferredInstrumentTypes, instrumentType];
+      void persistPreferences({
+        ...preferences,
+        preferredInstrumentTypes: nextTypes,
+      });
+    },
+    [persistPreferences, preferences]
+  );
+
+  const handleClearPreferences = useCallback(() => {
+    const count = countUserPreferences(preferences);
+    if (count === 0) return;
+    const snapshot: UserPreferences = {
+      preferredOfferingIds: [...preferences.preferredOfferingIds],
+      preferredInstrumentTypes: [...preferences.preferredInstrumentTypes],
+      preferredPartners: [...preferences.preferredPartners],
+      updatedAt: preferences.updatedAt,
+    };
+    void persistPreferences(EMPTY_PREFERENCES);
+    triggerUndoToast({
+      kind: 'preferences',
+      message: `Cleared ${count} saved ${count === 1 ? 'preference' : 'preferences'}.`,
+      snapshot,
+    });
+  }, [persistPreferences, preferences, triggerUndoToast]);
+
+  // Comparison mutations
+  const handleToggleCompare = useCallback((offeringId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(offeringId)) {
+        return prev.filter((id) => id !== offeringId);
+      }
+      if (prev.length >= 4) {
+        return prev;
+      }
+      return [...prev, offeringId];
+    });
+  }, []);
+
+  const handleClearCompareTray = useCallback(() => {
+    if (compareIds.length === 0) return;
+    const snapshot = [...compareIds];
+    setCompareIds([]);
+    setIsCompareOpen(false);
+    triggerUndoToast({
+      kind: 'compare',
+      message: `Cleared ${snapshot.length} ${
+        snapshot.length === 1 ? 'offering' : 'offerings'
+      } from comparison tray.`,
+      snapshot,
+    });
+  }, [compareIds, triggerUndoToast]);
+
+  const handleUndo = useCallback(() => {
+    if (!undoToast) return;
+    clearUndoTimer();
+    if (undoToast.kind === 'preferences') {
+      void persistPreferences(undoToast.snapshot);
+    } else {
+      setCompareIds(undoToast.snapshot);
+    }
+    setUndoToast(null);
+  }, [clearUndoTimer, persistPreferences, undoToast]);
+
+  const handleOpenPopularMix = useCallback(() => {
+    const availableIds = POPULAR_CROSS_CATEGORY_MIX_IDS.filter((id) =>
+      catalog.some((o) => o.id === id)
+    );
+    if (availableIds.length >= 2) {
+      setCompareIds([...availableIds]);
+      setIsCompareOpen(true);
+    }
+  }, [catalog]);
+
+  const handleShowEligibleMfsAndMlds = useCallback(() => {
+    setFilters((prev) => ({
+      ...DEFAULT_MARKETPLACE_FILTERS,
+      tier: prev.tier,
+      ticketPreset: 'UP_TO_1L',
+      currency: 'INR',
+    }));
+  }, []);
+
+  const handleResetAllFilters = useCallback(() => {
+    setFilters(DEFAULT_MARKETPLACE_FILTERS);
+  }, []);
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas pb-28">
+      <Header overHero />
+
+      <main className="flex-1">
+        <div className="mx-auto max-w-page px-4 pt-6 sm:px-8">
+          {/* Persistent Bidirectional Planner Banner (?tier=X&from=planner) */}
+          {isFromPlanner ? (
+            <div
+              role="region"
+              aria-label="Planner selection context"
+              className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-callout border border-plum/30 bg-mist px-6 py-4 text-ink"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-plum text-white">
+                  <Sparkles className="h-4 w-4 stroke-[1.5]" />
+                </span>
+                <div>
+                  <p className="font-heading text-base font-extrabold text-royal">
+                    {activePlannerTier
+                      ? `Selecting for Tier ${activePlannerTier} · ${TIER_META[activePlannerTier].shortTitle}`
+                      : 'Customizing for My ZeroInvest Plan'}
+                  </p>
+                  <p className="text-xs text-ink-body sm:text-sm">
+                    {activePlannerTier
+                      ? `Selecting for Tier ${activePlannerTier} — Save your preferred offerings and apply straight back to My ZeroInvest Plan.`
+                      : 'Save your preferred offerings, categories, or partners and apply straight back to My ZeroInvest Plan.'}
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href="/planner"
+                className="inline-flex items-center gap-2 rounded-full bg-plum px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-plum-hover"
+              >
+                <ArrowLeft className="h-4 w-4 stroke-[1.5]" />
+                <span>Return & Apply to My Plan</span>
+              </Link>
+            </div>
+          ) : null}
+
+          {/* Compact Deep Royal Purple (#2D1B4E) Hero Anchor */}
+          <RoyalHero
+            eyebrow="OPEN INVESTMENT EXPLORER · NO LOGIN REQUIRED"
+            title="One calm marketplace from ₹1,000 Mutual Funds to ₹1 Cr+ Structured & Social Impact sleeves."
+            subtitle="No jargon walls and zero product silos. Explore Principal-Protected MLDs, Northern Arc Social Impact Debt, Centricity & NJ Mutual Funds, SIFs, Real Assets, and Equity PMS/AIFs side by side."
+            className="py-10 md:py-12"
+            actions={
+              <>
+                <PillButton
+                  variant="hero"
+                  size="md"
+                  leftIcon={<GitCompareArrows className="h-4 w-4 stroke-[1.5]" />}
+                  onClick={handleOpenPopularMix}
+                >
+                  Compare Popular Cross-Category Mix
+                </PillButton>
+                <Link
+                  href={session ? '/planner' : '/auth?next=/planner'}
+                  className="inline-flex items-center gap-2 rounded-full border border-violet/40 bg-royal-slate/60 px-6 py-2.5 text-sm font-medium text-cream transition hover:bg-royal-slate"
+                >
+                  <span>
+                    {session
+                      ? 'Open My ZeroInvest Plan'
+                      : 'Build My 3-Tier ZeroInvest Plan'}
+                  </span>
+                  <ArrowRight className="h-4 w-4 stroke-[1.5]" />
+                </Link>
+              </>
+            }
+            aside={
+              <div className="data-card rounded-callout p-6">
+                <p className="text-xs font-medium uppercase tracking-eyebrow text-violet">
+                  HOW ZEROINVEST PICKS WORK
+                </p>
+                <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-cream/85 sm:text-sm">
+                  <li>
+                    <strong className="text-cream">1. Protect your base:</strong> Principal-Protected MLDs & liquid MFs guard Basic Needs in The Vault.
+                  </li>
+                  <li>
+                    <strong className="text-cream">2. Social Impact tie-breaker:</strong> Northern Arc inclusive credit gets priority on comparable yields.
+                  </li>
+                  <li>
+                    <strong className="text-cream">3. Save freely as a guest:</strong> Star any offering, category, or partner — we carry it straight into your Plan when you sign in.
+                  </li>
+                </ul>
+              </div>
+            }
+          />
+
+          {/* Unified Cross-Category Filter Bar */}
+          <section
+            aria-label="Unified Marketplace Filters"
+            className="mt-8 rounded-card border border-hairline bg-soft p-5 shadow-zen sm:p-7"
+          >
+            {/* Row 1: Search + Social Impact Quick Pill + Currency Toggle + Category/Partner Pref Drawer Toggle */}
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted stroke-[1.5]" />
+                <input
+                  type="search"
+                  value={filters.q}
+                  onChange={(e) => setFilters((prev) => ({ ...prev, q: e.target.value }))}
+                  placeholder="Search offering, partner (Abans, Northern Arc, Dezerv...), strategy thesis, or subcategory"
+                  aria-label="Search offerings"
+                  className="w-full rounded-2xl border border-hairline-md bg-white py-3 pl-11 pr-4 text-sm text-ink placeholder:text-ink-muted focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/20"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  aria-pressed={filters.socialImpactOnly}
+                  onClick={() =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      socialImpactOnly: !prev.socialImpactOnly,
+                    }))
+                  }
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition',
+                    filters.socialImpactOnly
+                      ? 'border-positive bg-positive text-white shadow-sm'
+                      : 'border-hairline-md bg-white text-ink-body hover:border-positive/50 hover:text-positive'
+                  )}
+                >
+                  <HeartHandshake className="h-4 w-4 stroke-[1.5]" />
+                  <span>Social Impact Priority</span>
+                </button>
+
+                {/* Currency Segmented Toggle */}
+                <div
+                  role="group"
+                  aria-label="Currency filter"
+                  className="inline-flex rounded-full border border-hairline-md bg-white p-1"
+                >
+                  {(['ALL', 'INR', 'USD'] as const).map((curr) => (
+                    <button
+                      key={curr}
+                      type="button"
+                      aria-pressed={filters.currency === curr}
+                      onClick={() => setFilters((prev) => ({ ...prev, currency: curr }))}
+                      className={clsx(
+                        'rounded-full px-3 py-1 text-xs font-medium transition',
+                        filters.currency === curr
+                          ? 'bg-plum text-white'
+                          : 'text-ink-muted hover:text-royal'
+                      )}
+                    >
+                      {curr === 'ALL' ? 'All Currencies' : curr}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  aria-expanded={showPrefDrawer}
+                  onClick={() => setShowPrefDrawer((prev) => !prev)}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition',
+                    showPrefDrawer ||
+                      preferences.preferredInstrumentTypes.length > 0 ||
+                      preferences.preferredPartners.length > 0
+                      ? 'border-plum/40 bg-mist text-plum'
+                      : 'border-hairline-md bg-white text-ink-body hover:border-plum'
+                  )}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 stroke-[1.5]" />
+                  <span>Prefer Categories & Partners</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Row 2: Suitability Tier Pills */}
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Suitability Tier:
+              </span>
+              {(
+                [
+                  { value: 'ALL', label: 'All Tiers' },
+                  { value: 1, label: '1. The Vault' },
+                  { value: 2, label: '2. Steady Cruise' },
+                  { value: 3, label: '3. Growth Turbo' },
+                ] as const
+              ).map((t) => {
+                const active = filters.tier === t.value;
+                return (
+                  <button
+                    key={String(t.value)}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setFilters((prev) => ({ ...prev, tier: t.value }))}
+                    className={clsx(
+                      'rounded-full px-4 py-1.5 text-xs font-medium transition',
+                      active
+                        ? 'bg-plum text-white shadow-sm'
+                        : 'border border-hairline-md bg-white text-ink-body hover:border-plum hover:text-royal'
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Row 3: Ticket Size Presets */}
+            <div className="mt-3.5 flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Ticket Size:
+              </span>
+              {TICKET_PRESET_OPTIONS.map((opt) => {
+                const active = filters.ticketPreset === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        ticketPreset: opt.value as TicketPreset,
+                      }))
+                    }
+                    className={clsx(
+                      'rounded-full px-3.5 py-1.5 text-xs font-medium transition',
+                      active
+                        ? 'bg-plum text-white shadow-sm'
+                        : 'border border-hairline-md bg-white text-ink-body hover:border-plum hover:text-royal'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Row 4: Dropdowns for Risk Level, Max Lock-in Horizon, Unified Instrument Type, and Partner Company */}
+            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label
+                  htmlFor="filter-risk-level"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
+                >
+                  Risk Level
+                </label>
+                <select
+                  id="filter-risk-level"
+                  value={filters.risk}
+                  onChange={(e) =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      risk: e.target.value as 'ALL' | RiskLevel,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                >
+                  {RISK_FILTER_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="filter-lockin"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
+                >
+                  Max Lock-in Horizon
+                </label>
+                <select
+                  id="filter-lockin"
+                  value={filters.lockinPreset}
+                  onChange={(e) =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      lockinPreset: e.target.value as LockinPreset,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                >
+                  {LOCKIN_PRESET_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="filter-instrument-type"
+                    className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
+                  >
+                    Instrument Type (All 11)
+                  </label>
+                  {filters.instrumentType !== 'ALL' ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleTogglePreferCategory(filters.instrumentType as InstrumentType)
+                      }
+                      className="text-[11px] font-semibold text-plum hover:underline"
+                    >
+                      {preferences.preferredInstrumentTypes.includes(
+                        filters.instrumentType as InstrumentType
+                      )
+                        ? '★ Preferred'
+                        : '+ Prefer Type'}
+                    </button>
+                  ) : null}
+                </div>
+                <select
+                  id="filter-instrument-type"
+                  value={filters.instrumentType}
+                  onChange={(e) =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      instrumentType: e.target.value as 'ALL' | InstrumentType,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                >
+                  <option value="ALL">All 11 Instrument Categories</option>
+                  {ALL_INSTRUMENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {INSTRUMENT_FRIENDLY_META[type].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="filter-partner"
+                    className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
+                  >
+                    Partner Company
+                  </label>
+                  {filters.partner !== 'ALL' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePreferPartner(filters.partner)}
+                      className="text-[11px] font-semibold text-plum hover:underline"
+                    >
+                      {preferences.preferredPartners.includes(filters.partner)
+                        ? '★ Preferred'
+                        : '+ Prefer Partner'}
+                    </button>
+                  ) : null}
+                </div>
+                <select
+                  id="filter-partner"
+                  value={filters.partner}
+                  onChange={(e) =>
+                    setFilters((prev) => ({ ...prev, partner: e.target.value }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                >
+                  <option value="ALL">All Vetted Partners</option>
+                  {partnerOptions.map((partner) => (
+                    <option key={partner} value={partner}>
+                      {partner}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Expandable Category & Partner Preference Builder */}
+            {showPrefDrawer ? (
+              <div className="mt-5 rounded-2xl border border-plum/25 bg-white p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-plum">
+                  Save Category & Partner Preferences for Your ZeroInvest Plan
+                </p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  Tell our engine which instrument types or partner houses you love — ZeroInvest prioritizes them automatically when building your 3-tier allocation.
+                </p>
+
+                <div className="mt-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Preferred Instrument Categories
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {ALL_INSTRUMENT_TYPES.map((type) => {
+                      const active = preferences.preferredInstrumentTypes.includes(type);
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleTogglePreferCategory(type)}
+                          className={clsx(
+                            'rounded-full border px-3 py-1 text-xs font-medium transition',
+                            active
+                              ? 'border-plum bg-plum text-white'
+                              : 'border-hairline-md bg-soft text-ink-body hover:border-plum'
+                          )}
+                        >
+                          {INSTRUMENT_FRIENDLY_META[type].label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mt-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    Preferred Partner Companies
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {partnerOptions.map((partner) => {
+                      const active = preferences.preferredPartners.includes(partner);
+                      return (
+                        <button
+                          key={partner}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleTogglePreferPartner(partner)}
+                          className={clsx(
+                            'rounded-full border px-3 py-1 text-xs font-medium transition',
+                            active
+                              ? 'border-plum bg-plum text-white'
+                              : 'border-hairline-md bg-soft text-ink-body hover:border-plum'
+                          )}
+                        >
+                          {partner}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Summary Strip */}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4 text-xs text-ink-muted">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-ink">
+                  Showing{' '}
+                  <span className="font-mono tabular-nums">{filteredOfferings.length}</span> of{' '}
+                  <span className="font-mono tabular-nums">{catalog.length}</span> vetted offerings
+                </span>
+                <Badge tone="neutral">Catalog synced as of {asOfSummary}</Badge>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {activeFilterCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleResetAllFilters}
+                    className="inline-flex items-center gap-1 rounded-full border border-hairline-md bg-white px-3 py-1 font-medium text-royal hover:border-plum"
+                  >
+                    <RotateCcw className="h-3 w-3 stroke-[1.5]" />
+                    <span>Reset All Filters ({activeFilterCount})</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </section>
+
+          {/* Sticky / Prominent Saved Preferences Banner (Guest & Signed-In) */}
+          {prefCount > 0 ? (
+            <div
+              role="region"
+              aria-label="Saved marketplace preferences"
+              data-testid="saved-preferences-bar"
+              className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-callout border border-plum/30 bg-[rgba(123,95,168,0.08)] px-6 py-4 shadow-sm"
+            >
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-plum text-white">
+                  <Sparkles className="h-4 w-4 stroke-[1.5]" />
+                </span>
+                <div>
+                  {session ? (
+                    <>
+                      <p className="font-heading text-sm font-extrabold text-royal sm:text-base">
+                        {prefCount} {prefCount === 1 ? 'Preference' : 'Preferences'} Synced — Update My ZeroInvest Plan
+                      </p>
+                      <p className="text-xs text-ink-body">
+                        Your preferred offerings, categories, and partners are saved to {session.email}.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-heading text-sm font-extrabold text-royal sm:text-base">
+                        {prefCount} {prefCount === 1 ? 'Preference' : 'Preferences'} Saved — Build Plan with My Preferences → Sign In
+                      </p>
+                      <p className="text-xs text-ink-body">
+                        Saved right in your browser — sign in whenever you are ready and we carry every pick into your 3-tier plan.
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <PillButton
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Trash2 className="h-3.5 w-3.5 stroke-[1.5]" />}
+                  onClick={handleClearPreferences}
+                >
+                  Clear Preferences
+                </PillButton>
+
+                <Link
+                  href={session ? '/planner' : '/auth?next=/planner'}
+                  className="inline-flex items-center gap-2 rounded-full bg-plum px-5 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-plum-hover sm:text-sm"
+                >
+                  <span>
+                    {session
+                      ? 'Update My ZeroInvest Plan'
+                      : 'Build Plan with My Preferences → Sign In'}
+                  </span>
+                  <ArrowRight className="h-4 w-4 stroke-[1.5]" />
+                </Link>
+              </div>
+            </div>
+          ) : null}
+
+          {/* Catalog Grid, Loading Skeletons, Error Banner, or 0-Match Helpful Empty State */}
+          <section aria-label="Offerings Catalog" className="mt-8">
+            {loadError ? (
+              <DataCard variant="soft" className="text-center">
+                <p className="font-heading text-lg font-extrabold text-negative">
+                  Could not load catalog
+                </p>
+                <p className="mt-1 text-sm text-ink-body">{loadError}</p>
+                <div className="mt-4">
+                  <PillButton variant="primary" size="sm" onClick={() => void loadMarketplaceData()}>
+                    Retry Loading Offerings
+                  </PillButton>
+                </div>
+              </DataCard>
+            ) : loading ? (
+              <div
+                className="grid gap-6 md:grid-cols-2 xl:grid-cols-3"
+                aria-busy="true"
+                aria-label="Loading offerings"
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div
+                    key={n}
+                    className="h-96 animate-pulse rounded-card border border-hairline bg-soft p-7"
+                  />
+                ))}
+              </div>
+            ) : filteredOfferings.length === 0 ? (
+              <DataCard
+                variant="soft"
+                padding="lg"
+                className="mx-auto max-w-2xl text-center"
+                data-testid="zero-match-empty-state"
+              >
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-mist text-plum">
+                  <FilterX className="h-6 w-6 stroke-[1.5]" />
+                </div>
+                <h2 className="mt-4 font-heading text-2xl font-extrabold text-ink">
+                  No offerings match that exact filter combination
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-ink-body">
+                  {explainZeroMatchFilters(filters)}
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <PillButton
+                    variant="primary"
+                    size="md"
+                    leftIcon={<Compass className="h-4 w-4 stroke-[1.5]" />}
+                    onClick={handleShowEligibleMfsAndMlds}
+                  >
+                    Show eligible Mutual Funds & MLDs
+                  </PillButton>
+                  <PillButton
+                    variant="outline"
+                    size="md"
+                    leftIcon={<RotateCcw className="h-4 w-4 stroke-[1.5]" />}
+                    onClick={handleResetAllFilters}
+                  >
+                    Reset All Filters
+                  </PillButton>
+                </div>
+              </DataCard>
+            ) : (
+              <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+                {filteredOfferings.map((offering) => (
+                  <OfferingCard
+                    key={offering.id}
+                    offering={offering}
+                    isPreferredOffering={preferences.preferredOfferingIds.includes(offering.id)}
+                    isPreferredPartner={preferences.preferredPartners.includes(offering.partner)}
+                    isPreferredCategory={preferences.preferredInstrumentTypes.includes(
+                      offering.instrumentType
+                    )}
+                    isCompared={compareIds.includes(offering.id)}
+                    compareDisabled={compareIds.length >= 4}
+                    onTogglePreferOffering={handleTogglePreferOffering}
+                    onTogglePreferPartner={handleTogglePreferPartner}
+                    onInspect={setInspectedOffering}
+                    onToggleCompare={handleToggleCompare}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+
+      {/* 5-Second Undo Toast (for Clear Preferences & Clear Comparison Tray) */}
+      {undoToast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="marketplace-undo-toast"
+          className="fixed bottom-24 right-4 z-50 flex items-center gap-3 rounded-full border border-violet/30 bg-royal px-5 py-3 text-xs font-medium text-cream shadow-zen-dark sm:right-8 sm:text-sm"
+        >
+          <span>{undoToast.message}</span>
+          <button
+            type="button"
+            onClick={handleUndo}
+            className="rounded-full bg-plum px-3.5 py-1 text-xs font-semibold text-white transition hover:bg-plum-hover-dark"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              clearUndoTimer();
+              setUndoToast(null);
+            }}
+            aria-label="Dismiss notification"
+            className="text-cream/70 hover:text-cream"
+          >
+            <X className="h-4 w-4 stroke-[1.5]" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Sticky Cross-Category Comparison Tray */}
+      {comparedOfferings.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Cross-Category Comparison Tray"
+          data-testid="comparison-tray"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-hairline-md bg-white/95 px-4 py-3.5 shadow-zen backdrop-blur-md sm:px-8"
+        >
+          <div className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-heading text-sm font-extrabold text-royal">
+                Compare Tray ({comparedOfferings.length}/4):
+              </span>
+              {comparedOfferings.map((item) => (
+                <span
+                  key={item.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-plum/30 bg-mist px-3 py-1 text-xs font-medium text-royal"
+                >
+                  <span className="max-w-[180px] truncate">{item.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleCompare(item.id)}
+                    aria-label={`Remove ${item.name} from compare tray`}
+                    className="rounded-full text-ink-muted hover:text-negative"
+                  >
+                    <X className="h-3.5 w-3.5 stroke-[1.5]" />
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <PillButton
+                variant="outline"
+                size="sm"
+                leftIcon={<Trash2 className="h-3.5 w-3.5 stroke-[1.5]" />}
+                onClick={handleClearCompareTray}
+              >
+                Clear Tray
+              </PillButton>
+
+              <PillButton
+                variant="primary"
+                size="sm"
+                disabled={comparedOfferings.length < 2}
+                leftIcon={<GitCompareArrows className="h-4 w-4 stroke-[1.5]" />}
+                onClick={() => setIsCompareOpen(true)}
+              >
+                {comparedOfferings.length < 2
+                  ? 'Select 1 More to Compare'
+                  : `Compare Side-by-Side (${comparedOfferings.length})`}
+              </PillButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Offering Detail Modal / Drawer */}
+      <OfferingDetailModal
+        offering={inspectedOffering}
+        isPreferredOffering={
+          inspectedOffering
+            ? preferences.preferredOfferingIds.includes(inspectedOffering.id)
+            : false
+        }
+        isPreferredPartner={
+          inspectedOffering
+            ? preferences.preferredPartners.includes(inspectedOffering.partner)
+            : false
+        }
+        isPreferredCategory={
+          inspectedOffering
+            ? preferences.preferredInstrumentTypes.includes(inspectedOffering.instrumentType)
+            : false
+        }
+        isCompared={inspectedOffering ? compareIds.includes(inspectedOffering.id) : false}
+        compareDisabled={compareIds.length >= 4}
+        onClose={() => setInspectedOffering(null)}
+        onTogglePreferOffering={handleTogglePreferOffering}
+        onTogglePreferPartner={handleTogglePreferPartner}
+        onTogglePreferCategory={handleTogglePreferCategory}
+        onToggleCompare={handleToggleCompare}
+      />
+
+      {/* S6 Cross-Category Comparison Modal */}
+      <ComparisonModal
+        open={isCompareOpen}
+        offerings={comparedOfferings}
+        preferences={preferences}
+        onClose={() => setIsCompareOpen(false)}
+        onRemoveOffering={(id) => {
+          setCompareIds((prev) => {
+            const next = prev.filter((item) => item !== id);
+            if (next.length < 2) setIsCompareOpen(false);
+            return next;
+          });
+        }}
+        onTogglePreferOffering={handleTogglePreferOffering}
+      />
+
+      <DisclaimerFooter />
+    </div>
+  );
+}

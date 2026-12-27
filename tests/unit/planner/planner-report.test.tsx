@@ -1,0 +1,125 @@
+import React from 'react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import AuthGatePage from '@/app/auth/page';
+import { PlannerWorkspace } from '@/components/planner';
+import { ReportView } from '@/components/report';
+import {
+  clearGuestPreferences,
+  EXAMPLE_LIFE_GOALS,
+  EXAMPLE_USER_PROFILE,
+  resetMockPlatformClient,
+  SEED_OFFERINGS,
+  SEED_REPRESENTATIVES,
+  writeGuestPreferences,
+} from '@/contracts/mocks';
+
+const pushMock = vi.fn();
+const stableRouter = { push: pushMock };
+const stableSearchParams = new URLSearchParams('?next=/planner');
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => stableSearchParams,
+  usePathname: () => '/planner',
+  useRouter: () => stableRouter,
+}));
+
+describe('Module M3: Auth Gate, Planner, Tier Drawer & Report UI', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    clearGuestPreferences();
+    resetMockPlatformClient();
+    pushMock.mockReset();
+  });
+
+  it('shows guest preference carryover badge on S2a Auth Gate', async () => {
+    writeGuestPreferences({
+      preferredOfferingIds: ['abans-mld-series-175', 'northern-arc-money-market-alpha-fund'],
+      preferredInstrumentTypes: [],
+      preferredPartners: [],
+    });
+
+    render(<AuthGatePage />);
+    await waitFor(() => {
+      expect(screen.getByTestId('guest-pref-carryover-badge')).toHaveTextContent(
+        /2 Marketplace Preferences ready to merge/i
+      );
+    });
+  });
+
+  it('quick-fills example profile, supports 5s Undo on goal removal, computes plan, and opens S4 Tier Drawer', async () => {
+    const client = resetMockPlatformClient();
+    await client.signInWithEmail('planner@example.com', 'Planner User');
+
+    render(<PlannerWorkspace client={client} skipAuthRedirect />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /Try an example profile/i }).length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Try an example profile/i })[0]);
+    expect(screen.getByText("Daughter's Higher Education")).toBeInTheDocument();
+
+    // Remove goal -> Undo toast restores it
+    fireEvent.click(screen.getByRole('button', { name: /Remove goal European Family Travel/i }));
+    const toast = await screen.findByTestId('goal-undo-toast');
+    expect(toast).toHaveTextContent(/Removed “European Family Travel”/i);
+    fireEvent.click(within(toast).getByRole('button', { name: /Restore Goal/i }));
+    expect(screen.getByText('European Family Travel')).toBeInTheDocument();
+
+    // Build plan -> Click Tier 1 card -> Drawer opens
+    fireEvent.click(screen.getByRole('button', { name: /Build My ZeroInvest Plan/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('planner-results-view')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('tier-card-1'));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText(/Underlying Instruments/i)).toBeInTheDocument();
+    expect(within(drawer).getByRole('link', { name: /Customize in Marketplace/i })).toBeInTheDocument();
+  });
+
+  it('requires privacy confirmation when switching report to PUBLIC and supports one-click advisor access grant', async () => {
+    const client = resetMockPlatformClient();
+    await client.signInWithEmail('owner@example.com', 'Owner');
+    const computed = await client.computePlan({
+      profile: EXAMPLE_USER_PROFILE,
+      goals: EXAMPLE_LIFE_GOALS,
+      useAi: false,
+    });
+    const onUpdateShare = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <ReportView
+        plan={computed.plan}
+        share={computed.share!}
+        offerings={SEED_OFFERINGS}
+        representatives={SEED_REPRESENTATIVES}
+        defaultCalIdUrl="https://cal.id/divyam/discovery-call"
+        pdfUrl={`/api/reports/${computed.plan.id}/pdf`}
+        ownerEmail="owner@example.com"
+        isOwner
+        onUpdateShare={onUpdateShare}
+      />
+    );
+
+    // One-click grant advisor access
+    fireEvent.click(
+      screen.getByRole('button', { name: /Grant Advisor View Access to My Report/i })
+    );
+    await waitFor(() => {
+      expect(onUpdateShare).toHaveBeenCalledWith('RESTRICTED', ['divyam096@gmail.com']);
+    });
+
+    // Open Share modal & verify PUBLIC privacy confirmation warning
+    fireEvent.click(screen.getByRole('button', { name: /Share Report/i }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Public — Anyone with the link/i }));
+    expect(within(dialog).getByTestId('public-privacy-confirmation')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Yes, make link Public/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Save Permissions/i }));
+    await waitFor(() => {
+      expect(onUpdateShare).toHaveBeenCalledWith('PUBLIC', []);
+    });
+  });
+});

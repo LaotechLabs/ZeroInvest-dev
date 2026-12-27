@@ -1,0 +1,48 @@
+/**
+ * Typed Server Environment Loader for ZeroInvest Platform
+ * Zero hardcoded secrets — reads from process.env with safe placeholder detection.
+ */
+
+export function getSupabaseUrl(): string | undefined {
+  return process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+}
+
+export function getSupabaseAnonKey(): string | undefined {
+  return process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+}
+
+export function getSupabaseServiceRoleKey(): string | undefined {
+  return process.env.SUPABASE_SERVICE_ROLE_KEY;
+}
+
+export function hasLiveSupabaseConfig(): boolean {
+  const url = getSupabaseUrl();
+  const key = getSupabaseServiceRoleKey() || getSupabaseAnonKey();
+  if (!url || !key) return false;
+  if (url.includes('your-project-ref') || key.includes('your-supabase-')) return false;
+  return url.startsWith('https://') || url.startsWith('http://');
+}
+
+export function getOpenRouterApiKey(): string | undefined {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key || key.startsWith('sk-or-v1-your-')) return undefined;
+  return key;
+}
+
+export function getOpenRouterModel(): string {
+  return process.env.OPENROUTER_MODEL || 'google/gemini-2.5-flash';
+}
+
+export function getDefaultCalIdUrl(): string {
+  return process.env.DEFAULT_CAL_ID_URL || 'https://cal.id/divyam/discovery-call';
+}
+
+export function getAdminEmails(): Set<string> {
+  const raw = process.env.ADMIN_EMAILS || 'divyam096@gmail.com,malay.k.shah@gmail.com';
+  const emails = raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  emails.push('divyam096@gmail.com', 'malay.k.shah@gmail.com');
+  return new Set(emails);
+}
