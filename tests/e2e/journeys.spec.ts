@@ -7,7 +7,7 @@ test.describe('ZeroInvest Platform — UEP Journeys 1–4', () => {
     // 1. Open Marketplace without login
     await page.goto('/marketplace');
     await expect(
-      page.getByText(/Compare 195 vetted investments in one table/i)
+      page.getByText(/Compare 195 curated investments side by side/i)
     ).toBeVisible();
     await expect(
       page.getByRole('button', { name: /Beat Bank FDs Safely/i })

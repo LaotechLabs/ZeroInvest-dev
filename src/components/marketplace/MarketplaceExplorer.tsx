@@ -473,8 +473,8 @@ export function MarketplaceExplorer({
           {/* Compact Deep Royal Purple (#2D1B4E) Hero Anchor */}
           <RoyalHero
             eyebrow="OPEN INVESTMENT EXPLORER · NO SIGN-IN REQUIRED"
-            title="Compare 195 vetted investments in one table."
-            subtitle="From ₹1,000 Centricity and NJ Mutual Funds to ₹1 Lakh Principal-Protected MLDs, Northern Arc Social Impact Debt, SIFs, and PMS/AIFs."
+            title="Compare 195 curated investments side by side."
+            subtitle="From ₹1,000 liquid and equity mutual funds to ₹1 Lakh principal-protected structured notes, social-impact debt, specialised funds, and managed portfolios."
             className="py-9 md:py-11"
             actions={
               <>
