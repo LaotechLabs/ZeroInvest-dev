@@ -485,4 +485,60 @@ describe('Module M1: ZeroInvest Financial & AI Engine', () => {
     expect(allSelectedTypes).not.toContain('SINGLE_STOCK_MLD');
     expect(plan.preferenceWarnings?.some((w) => w.includes('unavailable to NRIs'))).toBe(true);
   });
+
+  it('factors MF live NAVs and prioritizes MLD entries during underlying stock/index dips', () => {
+    const dipCatalog = SEED_OFFERINGS.map((o) => {
+      if (o.id === 'abans-mld-series-173') {
+        return {
+          ...o,
+          underlyingTicker: '^NSEI',
+          underlyingLabel: 'Nifty 50',
+          underlyingPrice: 23100,
+          underlyingDrawdownPct: -6.4,
+          isDipOpportunity: true,
+        };
+      }
+      if (o.id === 'mf-hdfc-liquid-fund-centricity-nj') {
+        return {
+          ...o,
+          latestNav: 5012.34,
+          navDrawdownFromHighPct: -3.5,
+          isDipOpportunity: true,
+        };
+      }
+      return o;
+    });
+
+    const plan = computeDeterministicPlan(
+      {
+        investableCapitalInr: 500_000,
+        existingSafeReservesInr: 200_000,
+        basicNeedsSecured: true,
+        monthlyInvestableInr: 20_000,
+        riskComfort: 'BALANCED',
+        isNri: false,
+        isAccredited: false,
+        allowTier3Acceleration: false,
+      },
+      [
+        {
+          id: 'g-short',
+          title: 'Short-Term Cushion',
+          category: 'TRAVEL',
+          bucket: 'BUCKET_A_MILESTONE',
+          costTodayInr: 450_000,
+          targetYear: 2028,
+        },
+      ],
+      dipCatalog,
+      undefined,
+      0.06,
+      { referenceYear: 2026 }
+    );
+
+    const t1 = plan.tiers.find((t) => t.tier === 1)!;
+    const pickedDipMld = t1.instruments.find((i) => i.offeringId === 'abans-mld-series-173');
+    expect(pickedDipMld).toBeDefined();
+    expect(pickedDipMld?.rationale).toContain('Dip Entry Signal');
+  });
 });

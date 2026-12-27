@@ -253,6 +253,30 @@ export function OfferingTable({
                   {o.latestNav !== undefined ? (
                     <p className="mt-0.5 font-mono text-[11px] tabular-nums text-ink-muted">
                       NAV ₹{o.latestNav.toFixed(2)}
+                      {o.navChange1dPct !== undefined ? (
+                        <span
+                          className={
+                            o.navChange1dPct >= 0
+                              ? ' ml-1 text-positive-bold'
+                              : ' ml-1 text-negative'
+                          }
+                        >
+                          ({o.navChange1dPct >= 0 ? '+' : ''}
+                          {o.navChange1dPct.toFixed(2)}%)
+                        </span>
+                      ) : null}
+                    </p>
+                  ) : null}
+                  {o.underlyingLabel && o.underlyingDrawdownPct !== undefined ? (
+                    <p
+                      className={`mt-0.5 font-mono text-[11px] tabular-nums ${
+                        o.isDipOpportunity ? 'font-semibold text-plum' : 'text-ink-muted'
+                      }`}
+                    >
+                      {o.underlyingLabel}{' '}
+                      {o.underlyingDrawdownPct <= -3
+                        ? `${o.underlyingDrawdownPct.toFixed(1)}% Dip`
+                        : `${o.underlyingDrawdownPct.toFixed(1)}%`}
                     </p>
                   ) : null}
                 </td>

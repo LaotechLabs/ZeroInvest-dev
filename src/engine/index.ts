@@ -157,6 +157,23 @@ function buildFriendlyRationale(
     );
   }
 
+  if (
+    (offering.instrumentType === 'PP_MLD' || offering.instrumentType === 'SINGLE_STOCK_MLD') &&
+    (offering.isDipOpportunity || (offering.underlyingDrawdownPct ?? 0) <= -3)
+  ) {
+    const label = offering.underlyingLabel ?? offering.underlyingTicker ?? 'underlying stock/index';
+    const dd = offering.underlyingDrawdownPct?.toFixed(1) ?? '-3.0';
+    parts.push(
+      `Dip Entry Signal: Underlying ${label} is ${dd}% below its recent high — structured MLD participation captures rebound upside.`
+    );
+  } else if (offering.instrumentType === 'MUTUAL_FUND' && offering.latestNav !== undefined) {
+    const dipNote =
+      offering.navDrawdownFromHighPct !== undefined && offering.navDrawdownFromHighPct <= -3
+        ? ` (${offering.navDrawdownFromHighPct.toFixed(1)}% off recent high — attractive entry NAV)`
+        : '';
+    parts.push(`Tracked at live AMFI NAV ₹${offering.latestNav.toFixed(2)}${dipNote}.`);
+  }
+
   return parts.join(' ');
 }
 
@@ -182,6 +199,13 @@ function compareCandidates(
     if (a.isMldPreferred !== b.isMldPreferred) {
       return a.isMldPreferred ? -1 : 1;
     }
+  }
+
+  // 3b. Prioritize MLD underlying dip opportunities & attractive MF NAV pullbacks
+  const aDip = Boolean(a.isDipOpportunity);
+  const bDip = Boolean(b.isDipOpportunity);
+  if (aDip !== bDip) {
+    return aDip ? -1 : 1;
   }
 
   const midA = getExpectedMidpoint(a);
@@ -1072,6 +1096,16 @@ export const enhancePlanWithOpenRouter: EnhancePlanWithOpenRouterFn = async (
     expectedMax: o.expectedReturnMax,
     isMldPreferred: o.isMldPreferred,
     isSocialImpact: o.isSocialImpact,
+    ...(o.latestNav !== undefined ? { latestNav: o.latestNav } : {}),
+    ...(o.navDrawdownFromHighPct !== undefined
+      ? { navDrawdownFromHighPct: o.navDrawdownFromHighPct }
+      : {}),
+    ...(o.underlyingLabel ? { underlyingLabel: o.underlyingLabel } : {}),
+    ...(o.underlyingPrice !== undefined ? { underlyingPrice: o.underlyingPrice } : {}),
+    ...(o.underlyingDrawdownPct !== undefined
+      ? { underlyingDrawdownPct: o.underlyingDrawdownPct }
+      : {}),
+    ...(o.isDipOpportunity ? { isDipOpportunity: true } : {}),
   }));
 
   const controller = new AbortController();
@@ -1099,6 +1133,7 @@ export const enhancePlanWithOpenRouter: EnhancePlanWithOpenRouterFn = async (
               'Return STRICT JSON ONLY with shape {"tiers":[{"tier":1|2|3,"instruments":[{"offeringId":"...","allocatedInr":123,"rationale":"..."}]}]}. ' +
               'Use ONLY offeringIds present in the provided catalog. Preserve each tier’s exact allocatedInr total. ' +
               'Prioritize Principal-Protected MLDs (isMldPreferred) for eligible >= ₹1L Tier 1/2 slots, ' +
+              'consider each Mutual Fund’s live NAV & drawdown (navDrawdownFromHighPct) and each MLD’s underlying stock/index dip status (underlyingDrawdownPct, isDipOpportunity) — actively favor MLDs during underlying dips, ' +
               'Northern Arc Social Impact (isSocialImpact) when returns are within ±0.5%, and user preferences. ' +
               'Write punchy, warm, plain-English rationales (no guaranteed-return claims, no rocket emojis).',
           },

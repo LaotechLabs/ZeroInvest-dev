@@ -28,6 +28,7 @@ import {
   SEED_PLATFORM_SETTINGS,
   SEED_REPRESENTATIVES,
 } from '@/contracts/mocks';
+import { enrichOfferingsWithMarketData } from '@/server/market-data';
 import {
   getAdminEmails,
   getDefaultCalIdUrl,
@@ -238,7 +239,7 @@ export async function repoListOfferings(query?: OfferingsQuery): Promise<{
         verifiedSource: String(row.verified_source),
         isActive: Boolean(row.is_active),
       }));
-      const filtered = filterOfferingsCatalog(mapped, query);
+      const filtered = filterOfferingsCatalog(enrichOfferingsWithMarketData(mapped), query);
       return {
         offerings: filtered,
         total: filtered.length,
@@ -248,7 +249,7 @@ export async function repoListOfferings(query?: OfferingsQuery): Promise<{
   }
 
   const store = getServerStore();
-  const filtered = filterOfferingsCatalog(store.offerings, query);
+  const filtered = filterOfferingsCatalog(enrichOfferingsWithMarketData(store.offerings), query);
   return {
     offerings: filtered,
     total: filtered.length,

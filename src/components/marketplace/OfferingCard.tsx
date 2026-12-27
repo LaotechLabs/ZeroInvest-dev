@@ -234,6 +234,16 @@ export function OfferingCard({
               AMFI NAV: ₹{offering.latestNav.toFixed(2)}
             </span>
           ) : null}
+          {offering.underlyingLabel && offering.underlyingDrawdownPct !== undefined ? (
+            <span
+              className={`font-mono text-xs font-medium tabular-nums ${
+                offering.isDipOpportunity ? 'text-plum' : 'text-ink-muted'
+              }`}
+            >
+              {offering.underlyingLabel}: {offering.underlyingDrawdownPct.toFixed(1)}%
+              {offering.isDipOpportunity ? ' (Dip Entry)' : ''}
+            </span>
+          ) : null}
         </div>
       </div>
 
