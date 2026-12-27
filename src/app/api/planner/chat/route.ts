@@ -1,6 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getOpenRouterApiKey, getOpenRouterModel, isOpenRouterDevMode } from '@/server/env';
+import { getOpenRouterApiKey, getOpenRouterModel } from '@/server/env';
+
+const SuggestedModificationSchema = z.object({
+  label: z.string(),
+  action: z.enum([
+    'SET_CONSERVATIVE',
+    'SET_BALANCED',
+    'SET_GROWTH',
+    'ENABLE_GROWTH_BOOST',
+    'DISABLE_GROWTH_BOOST',
+    'OPEN_MARKETPLACE',
+  ]),
+});
+
+export type SuggestedModification = z.infer<typeof SuggestedModificationSchema>;
 
 const ChatRequestSchema = z.object({
   profile: z.object({
@@ -21,6 +35,23 @@ const ChatRequestSchema = z.object({
       bucket: z.string(),
     })
   ),
+  activePlan: z
+    .object({
+      basicNeedsReserveInr: z.number(),
+      tiers: z.array(
+        z.object({
+          tier: z.number(),
+          allocatedInr: z.number(),
+          instruments: z.array(
+            z.object({
+              offeringId: z.string(),
+              allocatedInr: z.number(),
+            })
+          ),
+        })
+      ),
+    })
+    .optional(),
   messages: z.array(
     z.object({
       role: z.enum(['user', 'assistant']),
@@ -31,13 +62,60 @@ const ChatRequestSchema = z.object({
 
 type ChatRequest = z.infer<typeof ChatRequestSchema>;
 
+function detectSuggestedModification(
+  latestUserMessage: string,
+  hasActivePlan: boolean
+): SuggestedModification | undefined {
+  if (!hasActivePlan || !latestUserMessage) return undefined;
+  const text = latestUserMessage.toLowerCase();
+
+  if (text.includes('conserv') || text.includes('safer') || text.includes('less risk') || text.includes('protect')) {
+    return { label: 'Switch to Conservative & Rebuild', action: 'SET_CONSERVATIVE' };
+  }
+  if (text.includes('higher growth') || text.includes('more growth') || text.includes('aggressive') || text.includes('upside')) {
+    return { label: 'Enable Growth Boost & Rebuild', action: 'ENABLE_GROWTH_BOOST' };
+  }
+  if (text.includes('remove growth') || text.includes('no growth boost') || text.includes('steady')) {
+    return { label: 'Keep Steady & Rebuild', action: 'DISABLE_GROWTH_BOOST' };
+  }
+  if (text.includes('balanced')) {
+    return { label: 'Switch to Balanced & Rebuild', action: 'SET_BALANCED' };
+  }
+  if (text.includes('swap') || text.includes('replace') || text.includes('marketplace') || text.includes('other fund')) {
+    return { label: 'Customize Instruments in Marketplace', action: 'OPEN_MARKETPLACE' };
+  }
+  return undefined;
+}
+
 function buildHeuristicReply(input: ChatRequest): {
   reply: string;
   mode: 'heuristic' | 'openrouter';
   readyToBuild: boolean;
+  suggestedModification?: SuggestedModification;
 } {
-  const { profile, goals, messages } = input;
+  const { profile, goals, activePlan, messages } = input;
   const userTurns = messages.filter((m) => m.role === 'user');
+  const latest = userTurns[userTurns.length - 1]?.content ?? '';
+  const suggestedModification = detectSuggestedModification(latest, Boolean(activePlan));
+
+  if (activePlan) {
+    if (suggestedModification) {
+      return {
+        reply: `Got it! I can update your plan accordingly (${suggestedModification.label}). Click the button below to apply this change and recompute your 3-tier allocation.`,
+        mode: 'heuristic',
+        readyToBuild: true,
+        suggestedModification,
+      };
+    }
+    return {
+      reply:
+        `Your current plan protects ₹${Math.round(activePlan.basicNeedsReserveInr).toLocaleString('en-IN')} in The Vault across ${activePlan.tiers.filter((t) => t.allocatedInr > 0).length} active tiers. ` +
+        `Ask me to make it more conservative, enable a long-term growth boost, explain any tier, or swap instruments.`,
+      mode: 'heuristic',
+      readyToBuild: true,
+    };
+  }
+
   const expenses = profile.monthlyExpensesInr ?? 0;
   const monthsCovered =
     expenses > 0 ? Math.round((profile.existingSafeReservesInr / expenses) * 10) / 10 : null;
@@ -60,31 +138,10 @@ function buildHeuristicReply(input: ChatRequest): {
     };
   }
 
-  const latest = userTurns[userTurns.length - 1]?.content.toLowerCase() ?? '';
-  const mentionsLiquidity =
-    latest.includes('liquid') ||
-    latest.includes('12 month') ||
-    latest.includes('6 month') ||
-    latest.includes('expense') ||
-    latest.includes('wedding') ||
-    latest.includes('medical');
-  const mentionsDependents =
-    latest.includes('dependent') ||
-    latest.includes('kid') ||
-    latest.includes('child') ||
-    latest.includes('parent') ||
-    latest.includes('family');
-
   if (userTurns.length === 1) {
-    const tailoredFollowUp = mentionsLiquidity
-      ? 'Got it — I will prioritize liquid instruments in The Vault for your near-term needs so you never have to break long-term investments early.'
-      : mentionsDependents
-        ? 'Noted — with family responsibilities in mind, I will keep your safety foundation rock-solid before sizing long-term growth.'
-        : 'Thanks for sharing that! That gives me a clear picture of your comfort zone.';
-
     return {
       reply:
-        `${tailoredFollowUp} One last check: are you comfortable with tax-efficient market-linked instruments (where eligible) over traditional FDs, or is there anything else I should factor in before generating your plan?`,
+        `Thanks for sharing that! One last check: are you comfortable with tax-efficient market-linked instruments (where eligible) over traditional FDs, or is there anything else I should factor in before generating your plan?`,
       mode: 'heuristic',
       readyToBuild: true,
     };
@@ -112,15 +169,31 @@ export async function POST(req: NextRequest) {
     const input = parsed.data;
     const apiKey = getOpenRouterApiKey();
 
-    if (isOpenRouterDevMode() || !apiKey) {
+    // Use OpenRouter API in both dev and prod whenever OPENROUTER_API_KEY is configured
+    if (!apiKey) {
       return NextResponse.json(buildHeuristicReply(input));
     }
 
     const model = getOpenRouterModel();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const latestUserMsg =
+      input.messages.filter((m) => m.role === 'user').slice(-1)[0]?.content ?? '';
+    const suggestedModification = detectSuggestedModification(
+      latestUserMsg,
+      Boolean(input.activePlan)
+    );
 
     try {
+      const systemPrompt = input.activePlan
+        ? 'You are ZeroInvest’s warm, jargon-free AI Planner assistant. ' +
+          'The user has already generated their 3-tier financial plan and is asking questions or requesting modifications. ' +
+          'Explain tier logic clearly, mention live NAV/MLD dip signals if relevant, remember MLDs are unavailable to NRIs, and keep replies concise (under 90 words) and jargon-free.'
+        : 'You are ZeroInvest’s warm, jargon-free AI Planner assistant. ' +
+          'The user has shared their basic finances and life goals. ' +
+          'Ask 1-2 short, plain-English clarifying questions (e.g. dependents, next-12-month liquidity needs, steady income vs compounding preference) ' +
+          'to complete their suitability assessment. Keep replies under 75 words, warm, and free of financial jargon.';
+
       const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         signal: controller.signal,
@@ -128,7 +201,7 @@ export async function POST(req: NextRequest) {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
           'HTTP-Referer': 'https://zeroinvest.in',
-          'X-Title': 'ZeroInvest AI Planner Assessment',
+          'X-Title': 'ZeroInvest AI Planner Chat',
         },
         body: JSON.stringify({
           model,
@@ -136,11 +209,7 @@ export async function POST(req: NextRequest) {
           messages: [
             {
               role: 'system',
-              content:
-                'You are ZeroInvest’s warm, jargon-free AI Planner assistant. ' +
-                'The user has shared their basic finances and life goals. ' +
-                'Ask 1-2 short, plain-English clarifying questions (e.g. dependents, next-12-month liquidity needs, steady income vs compounding preference) ' +
-                'to complete their suitability assessment. Keep replies under 70 words, warm, and free of financial jargon.',
+              content: systemPrompt,
             },
             {
               role: 'user',
@@ -150,11 +219,14 @@ export async function POST(req: NextRequest) {
                 monthlyInvestableInr: input.profile.monthlyInvestableInr,
                 monthlyExpensesInr: input.profile.monthlyExpensesInr ?? 0,
                 riskComfort: input.profile.riskComfort,
-                goalsCount: input.goals.length,
+                isNri: input.profile.isNri,
+                isAccredited: input.profile.isAccredited,
                 goals: input.goals.map((g) => ({
                   title: g.title,
+                  costTodayInr: g.costTodayInr,
                   targetYear: g.targetYear,
                 })),
+                activePlan: input.activePlan ?? null,
               })}`,
             },
             ...input.messages.map((m) => ({
@@ -181,6 +253,7 @@ export async function POST(req: NextRequest) {
         reply: aiText,
         mode: 'openrouter' as const,
         readyToBuild: input.messages.filter((m) => m.role === 'user').length >= 1,
+        ...(suggestedModification ? { suggestedModification } : {}),
       });
     } finally {
       clearTimeout(timer);

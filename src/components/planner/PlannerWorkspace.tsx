@@ -131,9 +131,22 @@ export function PlannerWorkspace({
   const [goals, setGoals] = useState<LifeGoal[]>([]);
   const [useAi, setUseAi] = useState(true);
 
-  // Step 3: AI Planner Chat state
+  // Step 3 & Post-Plan AI Planner Chat state
   const [chatMessages, setChatMessages] = useState<
-    Array<{ role: 'user' | 'assistant'; content: string }>
+    Array<{
+      role: 'user' | 'assistant';
+      content: string;
+      suggestedModification?: {
+        label: string;
+        action:
+          | 'SET_CONSERVATIVE'
+          | 'SET_BALANCED'
+          | 'SET_GROWTH'
+          | 'ENABLE_GROWTH_BOOST'
+          | 'DISABLE_GROWTH_BOOST'
+          | 'OPEN_MARKETPLACE';
+      };
+    }>
   >([]);
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
@@ -254,16 +267,50 @@ export function PlannerWorkspace({
               targetYear: g.targetYear,
               bucket: g.bucket,
             })),
-            messages: history,
+            ...(plan
+              ? {
+                  activePlan: {
+                    basicNeedsReserveInr: plan.basicNeedsReserveInr,
+                    tiers: plan.tiers.map((t) => ({
+                      tier: t.tier,
+                      allocatedInr: t.allocatedInr,
+                      instruments: t.instruments.map((i) => ({
+                        offeringId: i.offeringId,
+                        allocatedInr: i.allocatedInr,
+                      })),
+                    })),
+                  },
+                }
+              : {}),
+            messages: history.map((m) => ({ role: m.role, content: m.content })),
           }),
         });
         if (res.ok) {
           const data = (await res.json()) as {
             reply: string;
             mode?: 'heuristic' | 'openrouter';
+            suggestedModification?: {
+              label: string;
+              action:
+                | 'SET_CONSERVATIVE'
+                | 'SET_BALANCED'
+                | 'SET_GROWTH'
+                | 'ENABLE_GROWTH_BOOST'
+                | 'DISABLE_GROWTH_BOOST'
+                | 'OPEN_MARKETPLACE';
+            };
           };
           setChatMode(data.mode ?? 'heuristic');
-          setChatMessages([...history, { role: 'assistant', content: data.reply }]);
+          setChatMessages([
+            ...history,
+            {
+              role: 'assistant',
+              content: data.reply,
+              ...(data.suggestedModification
+                ? { suggestedModification: data.suggestedModification }
+                : {}),
+            },
+          ]);
           return;
         }
       } catch {
@@ -277,8 +324,9 @@ export function PlannerWorkspace({
         monthlyExpensesInr > 0
           ? Math.round((profile.existingSafeReservesInr / monthlyExpensesInr) * 10) / 10
           : null;
-      const fallbackReply =
-        userCount === 0
+      const fallbackReply = plan
+        ? `Your plan currently allocates across ${plan.tiers.filter((t) => t.allocatedInr > 0).length} tiers with ₹${Math.round(plan.basicNeedsReserveInr).toLocaleString('en-IN')} protected in The Vault. Let me know if you want to shift risk comfort, toggle growth boost, or swap instruments.`
+        : userCount === 0
           ? `${
               months !== null
                 ? `Your safe savings cover roughly ${months} months of household expenses.`
@@ -288,7 +336,7 @@ export function PlannerWorkspace({
       setChatMode('heuristic');
       setChatMessages([...history, { role: 'assistant', content: fallbackReply }]);
     },
-    [goals, incomeBracket, monthlyExpensesInr, profile]
+    [goals, incomeBracket, monthlyExpensesInr, plan, profile]
   );
 
   useEffect(() => {
@@ -304,6 +352,67 @@ export function PlannerWorkspace({
     const nextHistory = [...chatMessages, { role: 'user' as const, content: trimmed }];
     setChatMessages(nextHistory);
     await requestAiPlannerChat(nextHistory);
+  };
+
+  const handleApplyChatModification = async (
+    action:
+      | 'SET_CONSERVATIVE'
+      | 'SET_BALANCED'
+      | 'SET_GROWTH'
+      | 'ENABLE_GROWTH_BOOST'
+      | 'DISABLE_GROWTH_BOOST'
+      | 'OPEN_MARKETPLACE'
+  ) => {
+    if (action === 'OPEN_MARKETPLACE') {
+      router.push('/marketplace?from=planner');
+      return;
+    }
+
+    const updated: UserFinanceProfile = {
+      ...profile,
+      ...(action === 'SET_CONSERVATIVE' ? { riskComfort: 'CONSERVATIVE' as const } : {}),
+      ...(action === 'SET_BALANCED' ? { riskComfort: 'BALANCED' as const } : {}),
+      ...(action === 'SET_GROWTH' ? { riskComfort: 'GROWTH' as const } : {}),
+      ...(action === 'ENABLE_GROWTH_BOOST'
+        ? { allowTier3Acceleration: true, tier3AccelerationCapPct: 0.25 }
+        : {}),
+      ...(action === 'DISABLE_GROWTH_BOOST' ? { allowTier3Acceleration: false } : {}),
+      basicNeedsSecured: computeBasicNeedsSecured(
+        profile.existingSafeReservesInr,
+        monthlyExpensesInr
+      ),
+      isAccredited:
+        incomeBracket === '2CR_PLUS' ||
+        profile.investableCapitalInr + profile.existingSafeReservesInr >= 37_500_000,
+    };
+
+    setProfile(updated);
+    setComputing(true);
+    try {
+      if (plan) setPreviousPlanSnapshot(plan);
+      const res = await client.computePlan({
+        profile: updated,
+        goals,
+        preferences,
+        useAi,
+      });
+      setPlan(res.plan);
+      setAiFallbackUsed(res.aiFallbackUsed);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content:
+            'Plan updated! You can review the refreshed 3-tier cards above or ask me for further tweaks.',
+        },
+      ]);
+    } catch (err) {
+      setComputeError(
+        err instanceof Error ? err.message : 'Unable to update your plan right now.'
+      );
+    } finally {
+      setComputing(false);
+    }
   };
 
   const handleLoadExampleProfile = () => {
@@ -1550,6 +1659,120 @@ export function PlannerWorkspace({
                     </div>
                   ))}
                 </div>
+              </DataCard>
+
+              {/* Persistent AI Planner Chat (Ask Questions or Modify Plan) */}
+              <DataCard variant="elevated" data-testid="post-plan-ai-chat">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
+                      AI PLANNER ASSISTANT · QUESTIONS &amp; MODIFICATIONS
+                    </p>
+                    <h2 className="mt-1 font-heading text-xl font-extrabold text-royal">
+                      Want to tweak your plan or ask why an instrument was picked?
+                    </h2>
+                    <p className="mt-1 text-xs text-ink-body">
+                      Chat with ZeroInvest AI anytime to adjust risk comfort, enable/disable growth boost, or understand any allocation.
+                    </p>
+                  </div>
+                  <Badge tone="plum">
+                    <MessageSquare className="mr-1 inline h-3 w-3 stroke-[1.5]" />
+                    {chatMode === 'openrouter' ? 'OpenRouter AI' : 'ZeroInvest AI Guide'}
+                  </Badge>
+                </div>
+
+                <div className="mt-4 max-h-72 space-y-3 overflow-y-auto rounded-2xl border border-hairline bg-soft p-4">
+                  {chatMessages.length === 0 ? (
+                    <p className="text-xs text-ink-muted">
+                      Your plan is ready! Ask a question below or tap a quick suggestion to modify your allocation.
+                    </p>
+                  ) : (
+                    chatMessages.map((msg, idx) => (
+                      <div
+                        key={idx}
+                        className={clsx(
+                          'flex flex-col',
+                          msg.role === 'user' ? 'items-end' : 'items-start'
+                        )}
+                      >
+                        <div
+                          className={clsx(
+                            'max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed',
+                            msg.role === 'user'
+                              ? 'bg-royal text-white'
+                              : 'border border-hairline bg-white text-ink-dark shadow-sm'
+                          )}
+                        >
+                          {msg.content}
+                        </div>
+                        {msg.suggestedModification ? (
+                          <button
+                            type="button"
+                            disabled={computing}
+                            onClick={() =>
+                              void handleApplyChatModification(msg.suggestedModification!.action)
+                            }
+                            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-plum px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-plum-hover disabled:opacity-50"
+                          >
+                            <Sparkles className="h-3.5 w-3.5 stroke-[1.5]" />
+                            <span>{msg.suggestedModification.label}</span>
+                          </button>
+                        ) : null}
+                      </div>
+                    ))
+                  )}
+                  {chatLoading ? (
+                    <div className="flex items-center gap-2 text-xs text-ink-muted">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin stroke-[1.5]" />
+                      <span>AI Planner is thinking...</span>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {[
+                    'Make my plan more conservative',
+                    'Allow higher long-term growth',
+                    'Why were these Tier 1 instruments picked?',
+                    'Swap instruments in Marketplace',
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={chatLoading}
+                      onClick={() => void handleSendChat(chip)}
+                      className="rounded-full border border-hairline-md bg-white px-3 py-1.5 text-xs font-medium text-plum hover:bg-plum/5 disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void handleSendChat();
+                  }}
+                  className="mt-3 flex gap-2"
+                >
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder="Ask for a plan change or explanation..."
+                    aria-label="Ask AI Planner to modify or explain plan"
+                    className="flex-1 rounded-xl border border-hairline-md bg-white px-4 py-2.5 text-sm text-ink focus:border-plum focus:outline-none"
+                  />
+                  <PillButton
+                    type="submit"
+                    variant="secondary"
+                    size="md"
+                    disabled={chatLoading || !chatInput.trim()}
+                    leftIcon={<Send className="h-3.5 w-3.5 stroke-[1.5]" />}
+                  >
+                    Send
+                  </PillButton>
+                </form>
               </DataCard>
 
               {/* Action Bar */}

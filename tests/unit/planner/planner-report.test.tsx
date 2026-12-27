@@ -86,6 +86,7 @@ describe('Module M3: Auth Gate, Planner, Tier Drawer & Report UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /Build My ZeroInvest Plan/i }));
     await waitFor(() => {
       expect(screen.getByTestId('planner-results-view')).toBeInTheDocument();
+      expect(screen.getByTestId('post-plan-ai-chat')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTestId('tier-card-1'));
