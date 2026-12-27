@@ -1301,25 +1301,6 @@ export function PlannerWorkspace({
                     ) : null}
                   </div>
 
-                  {/* Quick Reply Suggestions */}
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {[
-                      'No big expenses in the next 12 months, 1 dependent',
-                      'Need ₹3 Lakh liquid within 6 months',
-                      'Prefer tax-efficient growth over monthly payouts',
-                    ].map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        disabled={chatLoading}
-                        onClick={() => void handleSendChat(chip)}
-                        className="rounded-full border border-hairline-md bg-white px-3 py-1.5 text-xs font-medium text-plum hover:bg-plum/5 disabled:opacity-50"
-                      >
-                        {chip}
-                      </button>
-                    ))}
-                  </div>
-
                   {/* Chat Input */}
                   <form
                     onSubmit={(e) => {
