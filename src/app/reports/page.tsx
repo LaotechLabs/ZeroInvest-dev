@@ -17,6 +17,7 @@ import { ReportView } from '@/components/report';
 
 export default function ReportsOwnerPage() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [session, setSession] = useState<AuthUserSession | null>(null);
   const [plan, setPlan] = useState<ZeroInvestPlan | null>(null);
   const [share, setShare] = useState<ReportShareConfig | null>(null);
@@ -47,6 +48,12 @@ export default function ReportsOwnerPage() {
         setOfferings(catalogRes.offerings);
         setRepresentatives(repRes.representatives);
         setDefaultCalIdUrl(repRes.defaultCalIdUrl);
+      } catch (err) {
+        if (mounted) {
+          setLoadError(
+            err instanceof Error ? err.message : 'Unable to load your report right now.'
+          );
+        }
       } finally {
         if (mounted) setLoading(false);
       }
@@ -73,6 +80,38 @@ export default function ReportsOwnerPage() {
         <Header />
         <main className="mx-auto flex flex-1 max-w-page items-center justify-center px-4 py-20">
           <Loader2 className="h-7 w-7 animate-spin text-plum stroke-[1.5]" />
+        </main>
+        <DisclaimerFooter />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex min-h-screen flex-col bg-canvas">
+        <Header />
+        <main className="mx-auto flex flex-1 max-w-xl items-center px-4 py-20">
+          <DataCard variant="elevated" className="w-full text-center">
+            <h1 className="font-heading text-2xl font-extrabold text-royal">
+              Could not load your report right now
+            </h1>
+            <p className="mt-2 text-sm text-ink-body">{loadError}</p>
+            <div className="mt-6 flex justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-flex items-center gap-2 rounded-full bg-plum px-6 py-2.5 text-sm font-medium text-white hover:bg-plum-hover"
+              >
+                Retry
+              </button>
+              <Link
+                href="/planner"
+                className="inline-flex items-center gap-2 rounded-full border border-hairline-md bg-white px-6 py-2.5 text-sm font-medium text-royal hover:bg-mist"
+              >
+                Back to Planner
+              </Link>
+            </div>
+          </DataCard>
         </main>
         <DisclaimerFooter />
       </div>
