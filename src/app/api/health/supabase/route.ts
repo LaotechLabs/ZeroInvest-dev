@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import {
+  getSupabaseAnonKey,
   getSupabaseServiceRoleKey,
   getSupabaseUrl,
   hasLiveSupabaseConfig,
@@ -17,7 +18,8 @@ export async function GET() {
   }
 
   const url = getSupabaseUrl()!;
-  const key = getSupabaseServiceRoleKey()!;
+  const serviceRoleKey = getSupabaseServiceRoleKey();
+  const key = serviceRoleKey ?? getSupabaseAnonKey()!;
   const supabase = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -45,6 +47,7 @@ export async function GET() {
   return NextResponse.json({
     connected: true,
     mode: 'supabase-live',
+    hasServiceRole: Boolean(serviceRoleKey),
     counts: {
       offerings: offeringsRes.count ?? 0,
       representatives: repsRes.count ?? 0,
