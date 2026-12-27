@@ -216,11 +216,42 @@ export function PlannerWorkspace({
         setPreferences(userPrefs);
 
         if (current.plan) {
-          setPlan(current.plan);
+          const totalPrefs =
+            userPrefs.preferredOfferingIds.length +
+            userPrefs.preferredInstrumentTypes.length +
+            userPrefs.preferredPartners.length;
+          const urlParams =
+            typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+          const applyRequested = urlParams?.get('applyPrefs') === '1';
+          const planOfferingIds = new Set(
+            current.plan.tiers.flatMap((t) => t.instruments.map((i) => i.offeringId))
+          );
+          const hasUnappliedOfferingPref = userPrefs.preferredOfferingIds.some(
+            (id) => !planOfferingIds.has(id)
+          );
+
           setProfile(current.plan.profile);
           setIncomeBracket(current.plan.profile.isAccredited ? '2CR_PLUS' : 'BELOW_1CR');
           setGoals(current.plan.goals);
-          setActiveView('plan');
+
+          if (totalPrefs > 0 && (applyRequested || hasUnappliedOfferingPref)) {
+            const recomputed = await client.computePlan({
+              profile: current.plan.profile,
+              goals: current.plan.goals,
+              preferences: userPrefs,
+              useAi: true,
+            });
+            if (!mounted) return;
+            setPlan(recomputed.plan);
+            setAiFallbackUsed(recomputed.aiFallbackUsed);
+            setActiveView('plan');
+            if (applyRequested && typeof window !== 'undefined') {
+              window.history.replaceState({}, '', '/planner');
+            }
+          } else {
+            setPlan(current.plan);
+            setActiveView('plan');
+          }
         }
       } catch (err) {
         if (mounted) {
@@ -728,12 +759,24 @@ export function PlannerWorkspace({
                   active — our engine prioritizes your picks wherever ticket size and lock-in fit.
                 </span>
               </div>
-              <Link
-                href="/marketplace?from=planner"
-                className="font-semibold text-plum hover:underline"
-              >
-                Adjust in Marketplace →
-              </Link>
+              <div className="flex flex-wrap items-center gap-3">
+                {plan ? (
+                  <PillButton
+                    variant="secondary"
+                    size="sm"
+                    disabled={computing}
+                    onClick={() => void runComputePlan(useAi, preferences)}
+                  >
+                    {computing ? 'Applying...' : 'Apply to My Plan Now'}
+                  </PillButton>
+                ) : null}
+                <Link
+                  href="/marketplace?from=planner"
+                  className="font-semibold text-plum hover:underline"
+                >
+                  Adjust in Marketplace →
+                </Link>
+              </div>
             </div>
           ) : null}
 

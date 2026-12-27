@@ -461,7 +461,7 @@ export function MarketplaceExplorer({
               </div>
 
               <Link
-                href="/planner"
+                href="/planner?applyPrefs=1"
                 className="inline-flex items-center gap-2 rounded-full bg-plum px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-plum-hover"
               >
                 <ArrowLeft className="h-4 w-4 stroke-[1.5]" />
@@ -1013,7 +1013,7 @@ export function MarketplaceExplorer({
                 </PillButton>
 
                 <Link
-                  href={session ? '/planner' : '/auth?next=/planner'}
+                  href={session ? '/planner?applyPrefs=1' : '/auth?next=/planner%3FapplyPrefs%3D1'}
                   className="inline-flex items-center gap-2 rounded-full bg-plum px-5 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-plum-hover sm:text-sm"
                 >
                   <span>
