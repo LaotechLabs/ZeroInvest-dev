@@ -12,7 +12,7 @@ export async function PUT(
 ) {
   try {
     const { reportKey } = await context.params;
-    const owner = requireAuthSession(req);
+    const owner = await requireAuthSession(req);
     const body = await req.json();
     const parsed = UpdateReportShareRequestSchema.safeParse(body);
     if (!parsed.success) {

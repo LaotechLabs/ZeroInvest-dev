@@ -14,7 +14,7 @@ import {
 
 export async function GET(req: NextRequest) {
   try {
-    requireAdminSession(req);
+    await requireAdminSession(req);
     return NextResponse.json({ representatives: repoAdminListRepresentatives() });
   } catch (err) {
     return handleRouteError(err);
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    requireAdminSession(req);
+    await requireAdminSession(req);
     const body = await req.json();
     const parsed = CreateRepresentativeRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    requireAdminSession(req);
+    await requireAdminSession(req);
     const body = await req.json();
     const parsed = UpdateRepresentativeRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -69,7 +69,7 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    requireAdminSession(req);
+    await requireAdminSession(req);
     const id = req.nextUrl.searchParams.get('id');
     if (!id) {
       return NextResponse.json(

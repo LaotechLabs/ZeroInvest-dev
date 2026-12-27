@@ -11,7 +11,7 @@ export async function GET(
 ) {
   try {
     const { reportKey } = await context.params;
-    const viewer = getRequestSession(req);
+    const viewer = await getRequestSession(req);
     const resolved = repoResolveAuthorizedReport(reportKey, viewer);
     return NextResponse.json(resolved);
   } catch (err) {

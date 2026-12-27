@@ -13,7 +13,7 @@ import {
 
 export async function GET(req: NextRequest) {
   try {
-    requireAdminSession(req);
+    await requireAdminSession(req);
     return NextResponse.json({ settings: repoGetSettings() });
   } catch (err) {
     return handleRouteError(err);
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    requireAdminSession(req);
+    await requireAdminSession(req);
     const body = await req.json();
     const parsed = UpdatePlatformSettingsRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    requireAdminSession(req);
+    await requireAdminSession(req);
     const body = await req.json();
     const parsed = AdminToggleOfferingRequestSchema.safeParse(body);
     if (!parsed.success) {

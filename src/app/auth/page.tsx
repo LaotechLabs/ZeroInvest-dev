@@ -22,12 +22,43 @@ import {
   subscribeMockState,
 } from '@/contracts/mocks';
 import {
+  getSupabaseBrowserClient,
+  hasPublicSupabaseConfig,
+} from '@/lib/supabase/browser';
+import {
   Badge,
   DataCard,
   DisclaimerFooter,
   Header,
   PillButton,
 } from '@/components/ui';
+
+const SHOW_DEMO_PROFILES =
+  process.env.NODE_ENV !== 'production' ||
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_PROFILES === 'true';
+
+function GoogleLogoIcon() {
+  return (
+    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.09A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.09Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l4 3.09c.95-2.84 3.6-4.95 6.72-4.95Z"
+      />
+    </svg>
+  );
+}
 
 function sanitizeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//')) {
@@ -64,13 +95,16 @@ function AuthGateContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams?.get('next') ?? null);
+  const initialAuthError = searchParams?.get('authError') ?? null;
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState('');
   const [guestPrefCount, setGuestPrefCount] = useState<number>(0);
   const [existingSession, setExistingSession] = useState<AuthUserSession | null>(null);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialAuthError);
   const [mergeSuccessNote, setMergeSuccessNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -131,6 +165,31 @@ function AuthGateContent() {
   };
 
   const handleGoogleSignIn = async () => {
+    setErrorMessage(null);
+    const supabase = getSupabaseBrowserClient();
+    if (supabase && hasPublicSupabaseConfig()) {
+      setLoadingAction('google');
+      try {
+        const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+          nextPath
+        )}`;
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo },
+        });
+        if (error) {
+          setErrorMessage(error.message);
+          setLoadingAction(null);
+        }
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Unable to start Google sign-in right now.'
+        );
+        setLoadingAction(null);
+      }
+      return;
+    }
+
     const client = getPlatformClient();
     await completeSignIn('google', () => client.signInWithGoogle());
   };
@@ -142,10 +201,81 @@ function AuthGateContent() {
       setErrorMessage('Please enter a valid email address (for example, you@domain.com).');
       return;
     }
+
+    const supabase = getSupabaseBrowserClient();
+    if (supabase && hasPublicSupabaseConfig()) {
+      setErrorMessage(null);
+      setLoadingAction('email');
+      try {
+        const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+          nextPath
+        )}`;
+        const { error } = await supabase.auth.signInWithOtp({
+          email: trimmed,
+          options: {
+            emailRedirectTo,
+            data: name.trim() ? { full_name: name.trim() } : undefined,
+          },
+        });
+        if (error) {
+          setErrorMessage(error.message);
+        } else {
+          setOtpSentTo(trimmed);
+          setOtpCode('');
+        }
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Unable to send your sign-in link right now. Please try again.'
+        );
+      } finally {
+        setLoadingAction(null);
+      }
+      return;
+    }
+
     const client = getPlatformClient();
     await completeSignIn('email', () =>
       client.signInWithEmail(trimmed, name.trim() || undefined)
     );
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpSentTo) return;
+    const token = otpCode.trim();
+    if (token.length < 6) {
+      setErrorMessage('Please enter the 6-digit code from your email.');
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    setErrorMessage(null);
+    setLoadingAction('otp');
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: otpSentTo,
+        token,
+        type: 'email',
+      });
+      if (error) {
+        setErrorMessage(error.message);
+        return;
+      }
+      // Sync guest preferences & navigate
+      const client = getPlatformClient();
+      await client.getSession();
+      router.push(nextPath);
+      router.refresh();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Invalid or expired code. Please try again.'
+      );
+    } finally {
+      setLoadingAction(null);
+    }
   };
 
   const handleDemoPill = async (demo: (typeof DEMO_PROFILES)[number]) => {
@@ -283,12 +413,12 @@ function AuthGateContent() {
                   loadingAction === 'google' ? (
                     <Loader2 className="h-4 w-4 animate-spin stroke-[1.5]" />
                   ) : (
-                    <Sparkles className="h-4 w-4 text-plum stroke-[1.5]" />
+                    <GoogleLogoIcon />
                   )
                 }
               >
                 {loadingAction === 'google'
-                  ? 'Connecting with Google...'
+                  ? 'Redirecting to Google...'
                   : 'Continue with Google'}
               </PillButton>
             </div>
@@ -301,102 +431,175 @@ function AuthGateContent() {
               <div className="h-px flex-1 bg-hairline" />
             </div>
 
-            <form onSubmit={handleEmailSubmit} noValidate className="space-y-4">
-              <div>
-                <label
-                  htmlFor="auth-email"
-                  className="block text-xs font-semibold uppercase tracking-wider text-ink-body"
-                >
-                  Email Address *
-                </label>
-                <div className="relative mt-1.5">
-                  <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted stroke-[1.5]" />
+            {otpSentTo ? (
+              <form
+                onSubmit={handleVerifyOtp}
+                noValidate
+                className="space-y-4 rounded-2xl border border-positive/25 bg-positive/5 p-5"
+              >
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-positive stroke-[1.5]" />
+                  <div>
+                    <p className="text-sm font-semibold text-ink">
+                      Check your inbox for your sign-in link
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-body">
+                      We sent a magic link and 6-digit code to{' '}
+                      <strong className="text-royal">{otpSentTo}</strong>. Click the link in your
+                      email, or enter the code below.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="auth-otp"
+                    className="block text-xs font-semibold uppercase tracking-wider text-ink-body"
+                  >
+                    6-Digit Verification Code
+                  </label>
                   <input
-                    id="auth-email"
-                    type="email"
-                    required
-                    value={email}
+                    id="auth-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={otpCode}
                     onChange={(e) => {
-                      setEmail(e.target.value);
+                      setOtpCode(e.target.value);
                       if (errorMessage) setErrorMessage(null);
                     }}
-                    placeholder="you@example.com"
-                    className="w-full rounded-2xl border border-hairline-md bg-soft py-3 pl-11 pr-4 text-sm text-ink placeholder:text-ink-subtle focus:border-plum focus:bg-white focus:outline-none focus:ring-2 focus:ring-plum/20"
+                    placeholder="123456"
+                    className="mt-1.5 w-full rounded-2xl border border-hairline-md bg-white px-4 py-3 font-mono text-sm tracking-widest text-ink placeholder:text-ink-subtle focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/20"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="auth-name"
-                  className="block text-xs font-semibold uppercase tracking-wider text-ink-body"
+                <div className="flex flex-wrap items-center gap-3">
+                  <PillButton
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    disabled={loadingAction !== null}
+                    leftIcon={
+                      loadingAction === 'otp' ? (
+                        <Loader2 className="h-4 w-4 animate-spin stroke-[1.5]" />
+                      ) : undefined
+                    }
+                  >
+                    {loadingAction === 'otp' ? 'Verifying...' : 'Verify Code'}
+                  </PillButton>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpSentTo(null);
+                      setOtpCode('');
+                      setErrorMessage(null);
+                    }}
+                    className="text-xs font-medium text-plum hover:underline"
+                  >
+                    Use a different email
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleEmailSubmit} noValidate className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="auth-email"
+                    className="block text-xs font-semibold uppercase tracking-wider text-ink-body"
+                  >
+                    Email Address *
+                  </label>
+                  <div className="relative mt-1.5">
+                    <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted stroke-[1.5]" />
+                    <input
+                      id="auth-email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (errorMessage) setErrorMessage(null);
+                      }}
+                      placeholder="you@example.com"
+                      className="w-full rounded-2xl border border-hairline-md bg-soft py-3 pl-11 pr-4 text-sm text-ink placeholder:text-ink-subtle focus:border-plum focus:bg-white focus:outline-none focus:ring-2 focus:ring-plum/20"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="auth-name"
+                    className="block text-xs font-semibold uppercase tracking-wider text-ink-body"
+                  >
+                    Your Name <span className="font-normal text-ink-muted">(Optional)</span>
+                  </label>
+                  <input
+                    id="auth-name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g., Priya Nair"
+                    className="mt-1.5 w-full rounded-2xl border border-hairline-md bg-soft px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:border-plum focus:bg-white focus:outline-none focus:ring-2 focus:ring-plum/20"
+                  />
+                </div>
+
+                <PillButton
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  disabled={loadingAction !== null}
+                  className="w-full"
+                  leftIcon={
+                    loadingAction === 'email' ? (
+                      <Loader2 className="h-4 w-4 animate-spin stroke-[1.5]" />
+                    ) : undefined
+                  }
+                  rightIcon={<ArrowRight className="h-4 w-4 stroke-[1.5]" />}
                 >
-                  Your Name <span className="font-normal text-ink-muted">(Optional)</span>
-                </label>
-                <input
-                  id="auth-name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Priya Nair"
-                  className="mt-1.5 w-full rounded-2xl border border-hairline-md bg-soft px-4 py-3 text-sm text-ink placeholder:text-ink-subtle focus:border-plum focus:bg-white focus:outline-none focus:ring-2 focus:ring-plum/20"
-                />
-              </div>
+                  {loadingAction === 'email'
+                    ? 'Sending Magic Link...'
+                    : guestPrefCount > 0
+                    ? `Send Sign-In Link & Merge ${guestPrefCount} ${
+                        guestPrefCount === 1 ? 'Preference' : 'Preferences'
+                      }`
+                    : 'Send Magic Link / OTP'}
+                </PillButton>
+              </form>
+            )}
 
-              <PillButton
-                type="submit"
-                variant="primary"
-                size="lg"
-                disabled={loadingAction !== null}
-                className="w-full"
-                leftIcon={
-                  loadingAction === 'email' ? (
-                    <Loader2 className="h-4 w-4 animate-spin stroke-[1.5]" />
-                  ) : undefined
-                }
-                rightIcon={<ArrowRight className="h-4 w-4 stroke-[1.5]" />}
-              >
-                {loadingAction === 'email'
-                  ? 'Verifying Magic Link OTP...'
-                  : guestPrefCount > 0
-                  ? `Sign In & Merge ${guestPrefCount} ${
-                      guestPrefCount === 1 ? 'Preference' : 'Preferences'
-                    }`
-                  : 'Sign In with Email / Magic Link OTP'}
-              </PillButton>
-            </form>
-
-            {/* Quick One-Click Demo Pills for Testing */}
-            <div className="mt-8 rounded-2xl border border-hairline bg-soft p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Instant One-Click Demo Profiles
-              </p>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Jump straight in with a pre-configured role (still merges any saved guest preferences):
-              </p>
-              <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
-                {DEMO_PROFILES.map((demo) => {
-                  const isBusy = loadingAction === `demo-${demo.id}`;
-                  return (
-                    <button
-                      key={demo.id}
-                      type="button"
-                      disabled={loadingAction !== null}
-                      onClick={() => void handleDemoPill(demo)}
-                      className="flex flex-col items-start rounded-2xl border border-hairline-md bg-white px-3.5 py-2.5 text-left transition hover:border-plum hover:bg-mist disabled:opacity-50"
-                    >
-                      <span className="flex items-center gap-1.5 text-xs font-semibold text-royal">
-                        {isBusy ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-plum stroke-[1.5]" />
-                        ) : null}
-                        <span>{demo.label}</span>
-                      </span>
-                      <span className="mt-0.5 text-[11px] text-ink-muted">{demo.subtitle}</span>
-                    </button>
-                  );
-                })}
+            {/* Quick One-Click Demo Pills — Dev / Preview Only (Hidden in Production) */}
+            {SHOW_DEMO_PROFILES ? (
+              <div className="mt-8 rounded-2xl border border-hairline bg-soft p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Instant One-Click Demo Profiles (Dev Only)
+                </p>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Jump straight in with a pre-configured role while developing locally (hidden in production):
+                </p>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+                  {DEMO_PROFILES.map((demo) => {
+                    const isBusy = loadingAction === `demo-${demo.id}`;
+                    return (
+                      <button
+                        key={demo.id}
+                        type="button"
+                        disabled={loadingAction !== null}
+                        onClick={() => void handleDemoPill(demo)}
+                        className="flex flex-col items-start rounded-2xl border border-hairline-md bg-white px-3.5 py-2.5 text-left transition hover:border-plum hover:bg-mist disabled:opacity-50"
+                      >
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-royal">
+                          {isBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-plum stroke-[1.5]" />
+                          ) : null}
+                          <span>{demo.label}</span>
+                        </span>
+                        <span className="mt-0.5 text-[11px] text-ink-muted">{demo.subtitle}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ) : null}
           </DataCard>
         </div>
       </div>

@@ -9,7 +9,7 @@ import {
 
 export async function GET(req: NextRequest) {
   try {
-    const session = requireAuthSession(req);
+    const session = await requireAuthSession(req);
     const preferences = repoGetPreferences(session.id);
     return NextResponse.json({ preferences });
   } catch (err) {
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const session = requireAuthSession(req);
+    const session = await requireAuthSession(req);
     const body = await req.json();
     const parsed = UserPreferencesSchema.safeParse(body);
     if (!parsed.success) {

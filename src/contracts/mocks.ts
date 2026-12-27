@@ -2229,6 +2229,19 @@ export function createHttpPlatformClient(): PlatformApiClient {
   return {
     async getSession() {
       const data = await apiFetch<{ session: AuthUserSession | null }>('/api/auth/session');
+      if (data.session && getGuestPreferencesCount() > 0) {
+        try {
+          const guest = readGuestPreferences();
+          await apiFetch<{ session: AuthUserSession }>('/api/auth/session', {
+            method: 'POST',
+            body: JSON.stringify({ provider: 'sync', guestPreferences: guest }),
+          });
+          clearGuestPreferences();
+          notifyMockState();
+        } catch {
+          // non-blocking guest merge retry on next load
+        }
+      }
       return data.session;
     },
 

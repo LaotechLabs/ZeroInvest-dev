@@ -17,7 +17,7 @@ import {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = requireAuthSession(req);
+    const session = await requireAuthSession(req);
     const body = await req.json();
     const parsed = ComputePlanRequestSchema.safeParse(body);
     if (!parsed.success) {

@@ -29,6 +29,7 @@ import {
   SEED_REPRESENTATIVES,
 } from '@/contracts/mocks';
 import { enrichOfferingsWithMarketData } from '@/server/market-data';
+import { getVerifiedSupabaseSession } from '@/lib/supabase/server';
 import {
   getAdminEmails,
   getDefaultCalIdUrl,
@@ -132,16 +133,29 @@ export function decodeSessionCookie(raw?: string | null): AuthUserSession | null
   return null;
 }
 
-export function getRequestSession(req: NextRequest): AuthUserSession | null {
-  const cookieVal = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  if (cookieVal) {
-    return decodeSessionCookie(cookieVal);
+export function isDemoAuthAllowed(): boolean {
+  return (
+    process.env.NODE_ENV !== 'production' ||
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_PROFILES === 'true'
+  );
+}
+
+export async function getRequestSession(req: NextRequest): Promise<AuthUserSession | null> {
+  const verified = await getVerifiedSupabaseSession(req);
+  if (verified) {
+    return verified;
+  }
+  if (isDemoAuthAllowed()) {
+    const cookieVal = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+    if (cookieVal) {
+      return decodeSessionCookie(cookieVal);
+    }
   }
   return null;
 }
 
-export function requireAuthSession(req: NextRequest): AuthUserSession {
-  const session = getRequestSession(req);
+export async function requireAuthSession(req: NextRequest): Promise<AuthUserSession> {
+  const session = await getRequestSession(req);
   if (!session) {
     throw new PlatformError({
       code: 'UNAUTHORIZED',
@@ -152,8 +166,8 @@ export function requireAuthSession(req: NextRequest): AuthUserSession {
   return session;
 }
 
-export function requireAdminSession(req: NextRequest): AuthUserSession {
-  const session = requireAuthSession(req);
+export async function requireAdminSession(req: NextRequest): Promise<AuthUserSession> {
+  const session = await requireAuthSession(req);
   if (!session.isAdmin) {
     throw new PlatformError({
       code: 'FORBIDDEN',
