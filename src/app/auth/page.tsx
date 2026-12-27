@@ -164,13 +164,13 @@ function AuthGateContent() {
         <div className="lg:col-span-5">
           <DataCard variant="dark-anchor" padding="lg">
             <Badge tone="dark" icon={<Lock className="h-3.5 w-3.5 stroke-[1.5]" />}>
-              Private by Default
+              Keep the Seed · Sow the Extra
             </Badge>
             <h1 className="mt-4 font-heading text-3xl font-extrabold leading-tight text-cream">
-              Sign in to unlock your ZeroInvest Planner.
+              Beat markets without risking your base.
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-cream/85">
-              Keeps your financial goals and Docs-style shareable reports private and saved — so only you (and anyone you explicitly invite) can ever view your numbers.
+              ZeroInvest protects your original money first, then grows your extra surplus. Sign in to access curated instruments like Principal-Protected MLDs with built-in downside floors that standard Mutual Funds don&apos;t offer.
             </p>
 
             {guestPrefCount > 0 ? (
@@ -193,26 +193,26 @@ function AuthGateContent() {
               </div>
             ) : (
               <div className="mt-6 rounded-2xl border border-hairline-dark bg-royal-slate/45 p-4 text-xs leading-relaxed text-cream/75">
-                Want to browse products without an account first?{' '}
+                Want to browse first?{' '}
                 <Link href="/marketplace" className="font-medium text-violet underline">
-                  Explore the open Marketplace
+                  Explore all 195 investments in the open Marketplace
                 </Link>{' '}
-                anytime — your picks automatically sync when you return.
+                without signing in.
               </div>
             )}
 
             <ul className="mt-6 space-y-3 border-t border-hairline-dark pt-5 text-xs text-cream/80">
               <li className="flex items-center gap-2.5">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-positive-dark stroke-[1.5]" />
-                <span>Basic Needs safeguarded in The Vault (Safety Base) first</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-positive-dark stroke-[1.5]" />
-                <span>Reports default to Private — share via email or link on your terms</span>
+                <span>Principal-Protected MLDs from ₹1 Lakh to guard your base while capturing market upside</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Compass className="h-4 w-4 shrink-0 text-positive-dark stroke-[1.5]" />
-                <span>Covers ₹5,000 Mutual Funds to ₹10 Cr+ MLDs, SIFs & PMS/AIFs</span>
+                <span>195 vetted options from ₹1,000 Mutual Funds to institutional PMS &amp; AIFs</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-positive-dark stroke-[1.5]" />
+                <span>Your goals, plan, and reports stay private by default</span>
               </li>
             </ul>
           </DataCard>
@@ -250,14 +250,13 @@ function AuthGateContent() {
             ) : null}
 
             <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
-              CALM SIGN UP & LOG IN
+              YOUR PRIVATE WORKSPACE
             </p>
             <h2 className="mt-2 font-heading text-2xl font-extrabold text-royal">
-              Continue to your personal workspace
+              Build your 3-tier ZeroInvest plan
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Destination after sign-in:{' '}
-              <span className="font-mono text-xs text-royal">{nextPath}</span>
+              Takes you straight to your planner. Private by default.
             </p>
 
             {errorMessage ? (
