@@ -71,8 +71,8 @@ function AuthGateContent() {
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
-  const [otpCode, setOtpCode] = useState('');
+  const [magicLinkSentTo, setMagicLinkSentTo] = useState<string | null>(null);
+  const [resendConfirmation, setResendConfirmation] = useState<string | null>(null);
   const [guestPrefCount, setGuestPrefCount] = useState<number>(0);
   const [existingSession, setExistingSession] = useState<AuthUserSession | null>(null);
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
@@ -192,8 +192,8 @@ function AuthGateContent() {
         if (error) {
           setErrorMessage(error.message);
         } else {
-          setOtpSentTo(trimmed);
-          setOtpCode('');
+          setMagicLinkSentTo(trimmed);
+          setResendConfirmation(null);
         }
       } catch (err) {
         setErrorMessage(
@@ -213,37 +213,33 @@ function AuthGateContent() {
     );
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!otpSentTo) return;
-    const token = otpCode.trim();
-    if (token.length < 6) {
-      setErrorMessage('Please enter the 6-digit code from your email.');
-      return;
-    }
+  const handleResendMagicLink = async () => {
+    if (!magicLinkSentTo) return;
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
 
     setErrorMessage(null);
-    setLoadingAction('otp');
+    setResendConfirmation(null);
+    setLoadingAction('resend');
     try {
-      const { error } = await supabase.auth.verifyOtp({
-        email: otpSentTo,
-        token,
-        type: 'email',
+      const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        nextPath
+      )}`;
+      const { error } = await supabase.auth.signInWithOtp({
+        email: magicLinkSentTo,
+        options: {
+          emailRedirectTo,
+          data: name.trim() ? { full_name: name.trim() } : undefined,
+        },
       });
       if (error) {
         setErrorMessage(error.message);
-        return;
+      } else {
+        setResendConfirmation('A fresh sign-in link has been sent to your inbox.');
       }
-      // Sync guest preferences & navigate
-      const client = getPlatformClient();
-      await client.getSession();
-      router.push(nextPath);
-      router.refresh();
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Invalid or expired code. Please try again.'
+        err instanceof Error ? err.message : 'Unable to resend the link right now.'
       );
     } finally {
       setLoadingAction(null);
@@ -389,72 +385,61 @@ function AuthGateContent() {
             <div className="my-6 flex items-center gap-3">
               <div className="h-px flex-1 bg-hairline" />
               <span className="text-xs font-medium uppercase tracking-wider text-ink-muted">
-                Or sign in with Email / Magic Link OTP
+                Or sign in with an Email Magic Link
               </span>
               <div className="h-px flex-1 bg-hairline" />
             </div>
 
-            {otpSentTo ? (
-              <form
-                onSubmit={handleVerifyOtp}
-                noValidate
+            {magicLinkSentTo ? (
+              <div
+                role="status"
                 className="space-y-4 rounded-2xl border border-positive/25 bg-positive/5 p-5"
               >
-                <div className="flex items-start gap-2.5">
+                <div className="flex items-start gap-3">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-positive stroke-[1.5]" />
                   <div>
-                    <p className="text-sm font-semibold text-ink">
-                      Check your inbox for your sign-in link
+                    <p className="font-heading text-base font-extrabold text-ink">
+                      Check your inbox to sign in
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-ink-body">
-                      We sent a magic link and 6-digit code to{' '}
-                      <strong className="text-royal">{otpSentTo}</strong>. Click the link in your
-                      email, or enter the code below.
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink-body">
+                      We sent a one-click sign-in link to{' '}
+                      <strong className="text-royal">{magicLinkSentTo}</strong>. Open that email
+                      and click the sign-in button to jump straight into your ZeroInvest workspace.
+                    </p>
+                    <p className="mt-2 text-xs text-ink-muted">
+                      Didn&apos;t see it? Check your spam or promotions folder, or resend below.
                     </p>
                   </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="auth-otp"
-                    className="block text-xs font-semibold uppercase tracking-wider text-ink-body"
-                  >
-                    6-Digit Verification Code
-                  </label>
-                  <input
-                    id="auth-otp"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    value={otpCode}
-                    onChange={(e) => {
-                      setOtpCode(e.target.value);
-                      if (errorMessage) setErrorMessage(null);
-                    }}
-                    placeholder="123456"
-                    className="mt-1.5 w-full rounded-2xl border border-hairline-md bg-white px-4 py-3 font-mono text-sm tracking-widest text-ink placeholder:text-ink-subtle focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/20"
-                  />
-                </div>
+                {resendConfirmation ? (
+                  <p className="rounded-xl border border-positive/25 bg-white px-3.5 py-2 text-xs font-medium text-positive">
+                    {resendConfirmation}
+                  </p>
+                ) : null}
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   <PillButton
-                    type="submit"
-                    variant="primary"
-                    size="md"
+                    type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={loadingAction !== null}
+                    onClick={() => void handleResendMagicLink()}
                     leftIcon={
-                      loadingAction === 'otp' ? (
-                        <Loader2 className="h-4 w-4 animate-spin stroke-[1.5]" />
-                      ) : undefined
+                      loadingAction === 'resend' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin stroke-[1.5]" />
+                      ) : (
+                        <Mail className="h-3.5 w-3.5 stroke-[1.5]" />
+                      )
                     }
                   >
-                    {loadingAction === 'otp' ? 'Verifying...' : 'Verify Code'}
+                    {loadingAction === 'resend' ? 'Resending...' : 'Resend sign-in link'}
                   </PillButton>
                   <button
                     type="button"
                     onClick={() => {
-                      setOtpSentTo(null);
-                      setOtpCode('');
+                      setMagicLinkSentTo(null);
+                      setResendConfirmation(null);
                       setErrorMessage(null);
                     }}
                     className="text-xs font-medium text-plum hover:underline"
@@ -462,7 +447,7 @@ function AuthGateContent() {
                     Use a different email
                   </button>
                 </div>
-              </form>
+              </div>
             ) : (
               <form onSubmit={handleEmailSubmit} noValidate className="space-y-4">
                 <div>
@@ -520,12 +505,12 @@ function AuthGateContent() {
                   rightIcon={<ArrowRight className="h-4 w-4 stroke-[1.5]" />}
                 >
                   {loadingAction === 'email'
-                    ? 'Sending Magic Link...'
+                    ? 'Sending Sign-In Link...'
                     : guestPrefCount > 0
                     ? `Send Sign-In Link & Merge ${guestPrefCount} ${
                         guestPrefCount === 1 ? 'Preference' : 'Preferences'
                       }`
-                    : 'Send Magic Link / OTP'}
+                    : 'Send One-Click Sign-In Link'}
                 </PillButton>
               </form>
             )}
