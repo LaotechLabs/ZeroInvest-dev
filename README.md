@@ -158,4 +158,8 @@ Open `http://localhost:3000`.
 - **Offerings Reference Deck:** [ZeroInvest_Offerings_Pitch_Deck.pdf](https://drive.google.com/file/d/1Tnw5ik0s1oI6qi_K2gpDpt5v-sLS_mnQ/view?usp=drivesdk)
 - **Design System & Brand Identity (v2.0):** [divyam96/zeroinvest-design](https://github.com/divyam96/zeroinvest-design) (derived from a custom project in [SuperDesign](https://superdesign.dev/))
 
+## Regulatory & Distributor Credentials
+
+**Divyam Shah**, the owner of this repository, is a **NISM-certified** distributor of financial products, registered with **APMI** (`APRN10206`) and **AMFI** (`ARN-376061`).
+
 *Disclaimer: Investing involves risk. Past performance does not guarantee future results.*
