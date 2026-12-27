@@ -720,6 +720,13 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
   // 7. Projected Step 5 Monitoring & Rebalancing Roadmap
   const roadmapEvents: RoadmapEvent[] = [];
 
+  const formatSimpleInr = (amt: number): string => {
+    const abs = Math.abs(amt);
+    if (abs >= 10_000_000) return `₹${(amt / 10_000_000).toFixed(2).replace(/\.00$/, '')} crore`;
+    if (abs >= 100_000) return `₹${(amt / 100_000).toFixed(1).replace(/\.0$/, '')} lakh`;
+    return `₹${Math.round(amt).toLocaleString('en-IN')}`;
+  };
+
   const totalAllocated = tiers.reduce((s, t) => s + t.allocatedInr, 0);
   const blendedRate =
     totalAllocated > 0
@@ -736,14 +743,15 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     return lumpGrowth + sipGrowth;
   };
 
+  const year1Total = projectTotalPortfolio(1);
   roadmapEvents.push({
     year: referenceYear + 1,
     type: 'REVIEW',
     title: 'First-year safety & price-rise check',
-    summary: `Your everyday safety money is meant to grow faster than rising household costs (about ${Math.round(inflationRate * 100)}% a year) without you needing to watch the news or markets every week.`,
+    summary: `The ${formatSimpleInr(capital)} you started with stays on track to reach ${formatSimpleInr(year1Total)} in 1 year (growing ahead of ${Math.round(inflationRate * 100)}% yearly price rises).`,
     estimatedValueInr: calculateFloor(capital, inflationRate, 1),
     valueLabel: `Minimum Safe Amount Needed (${referenceYear + 1})`,
-    projectedPortfolioValueInr: projectTotalPortfolio(1),
+    projectedPortfolioValueInr: year1Total,
     actionNote:
       "Spend 10 minutes once a year looking at your summary. If your family's goals haven't changed, you don't need to buy or sell anything.",
   });
@@ -756,11 +764,25 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
   const maturityMonths =
     lockedOfferings.length > 0 ? Math.max(...lockedOfferings.map((o) => o.lockinMonths)) : 24;
   const maturityYears = Math.max(2, Math.ceil(maturityMonths / 12));
-  const lockedAmount = tiers
+  const lockedInstruments = tiers
     .filter((t) => t.tier !== 3)
     .flatMap((t) => t.instruments)
-    .filter((i) => lockedOfferings.some((o) => o.id === i.offeringId))
-    .reduce((s, i) => s + i.allocatedInr, 0);
+    .filter((i) => lockedOfferings.some((o) => o.id === i.offeringId));
+  const lockedAmount = lockedInstruments.reduce((s, i) => s + i.allocatedInr, 0);
+  const lockedNames =
+    lockedOfferings.length > 0
+      ? lockedOfferings.map((o) => o.name).slice(0, 2).join(' & ')
+      : 'fixed-term savings';
+  const lockedRate =
+    lockedOfferings.length > 0
+      ? lockedOfferings.reduce((s, o) => s + o.expectedReturnMin, 0) / lockedOfferings.length
+      : 0.1;
+  const maturingValue =
+    lockedAmount > 0
+      ? calculateFloor(lockedAmount, Math.max(0.08, lockedRate), maturityYears)
+      : projectTotalPortfolio(maturityYears);
+  const maturityGainPct =
+    lockedAmount > 0 ? Math.round(((maturingValue - lockedAmount) / lockedAmount) * 100) : 0;
 
   roadmapEvents.push({
     year: referenceYear + maturityYears,
@@ -770,13 +792,10 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
         ? 'Fixed-term savings mature — decide what to do next'
         : 'Two-year check-in on your savings & goals',
     summary:
-      lockedOfferings.length > 0
-        ? `Some of your time-locked investments finish their term around ${referenceYear + maturityYears}. Your original starting money comes back safely, and you can decide where to park it next.`
-        : 'After two years of saving and investing, check how much extra money your savings have earned above your safety cushion.',
-    estimatedValueInr:
       lockedAmount > 0
-        ? calculateFloor(lockedAmount, 0.1, maturityYears)
-        : projectTotalPortfolio(maturityYears),
+        ? `The ${formatSimpleInr(lockedAmount)} invested in ${lockedNames} matures into ${formatSimpleInr(maturingValue)}. Return of ${maturityGainPct}% over ${maturityYears} years.`
+        : `Your ${formatSimpleInr(capital)} starting amount plus monthly savings grows to about ${formatSimpleInr(maturingValue)} by ${referenceYear + maturityYears}.`,
+    estimatedValueInr: maturingValue,
     valueLabel:
       lockedAmount > 0
         ? 'Money Coming Back from Fixed-Term Plans'
@@ -788,31 +807,45 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
 
   if (tierAmounts[1] + tierAmounts[2] > 0) {
     const harvestYear = referenceYear + 3;
-    const floorAtHarvest = calculateFloor(tierAmounts[1] + tierAmounts[2], inflationRate, 3);
-    const estValue = calculateFloor(tierAmounts[1] + tierAmounts[2], 0.11, 3);
+    const t12Base = tierAmounts[1] + tierAmounts[2];
+    const floorAtHarvest = calculateFloor(t12Base, inflationRate, 3);
+    const estValue = calculateFloor(t12Base, 0.11, 3);
     const surplus = calculateSurplus(estValue, floorAtHarvest);
+    const t12GainPct = Math.round(((estValue - t12Base) / Math.max(t12Base, 1)) * 100);
     roadmapEvents.push({
       year: harvestYear,
       type: 'HARVEST_SURPLUS',
       title: 'Move extra profits toward your bigger goals',
-      summary: `By ${harvestYear}, your safe and steady savings are expected to reach ₹${estValue.toLocaleString('en-IN')}. You only need ₹${floorAtHarvest.toLocaleString('en-IN')} to keep up with rising costs — leaving roughly ₹${surplus.toLocaleString('en-IN')} of extra profit you can put to work for bigger dreams.`,
+      summary: `The ${formatSimpleInr(t12Base)} in your safe & steady savings grows into ${formatSimpleInr(estValue)} (a ${t12GainPct}% return over 3 years). Keep ${formatSimpleInr(floorAtHarvest)} for safety and move the extra ${formatSimpleInr(surplus)} toward bigger goals.`,
       estimatedValueInr: surplus,
       valueLabel: `Extra Profit You Can Move (${harvestYear})`,
       projectedPortfolioValueInr: projectTotalPortfolio(3),
-      actionNote: `Leave the ₹${floorAtHarvest.toLocaleString('en-IN')} safety base untouched so your basics stay protected, and shift only the extra ₹${surplus.toLocaleString('en-IN')} into your longer-term growth plans.`,
+      actionNote: `Leave the ${formatSimpleInr(floorAtHarvest)} safety base untouched so your basics stay protected, and shift only the extra ${formatSimpleInr(surplus)} into your longer-term growth plans.`,
     });
   }
 
   if (tierAmounts[3] > 0) {
+    const t3Amt = tierAmounts[3];
+    const t3Future = Math.round(t3Amt * 1.9);
+    const t3GainPct = Math.round(((t3Future - t3Amt) / Math.max(t3Amt, 1)) * 100);
+    const t3Offerings = tiers
+      .find((t) => t.tier === 3)
+      ?.instruments.map((i) => offerings.find((o) => o.id === i.offeringId)?.name)
+      .filter((n): n is string => Boolean(n));
+    const t3Names =
+      t3Offerings && t3Offerings.length > 0
+        ? t3Offerings.slice(0, 2).join(' & ')
+        : 'higher-risk growth investments';
+
     roadmapEvents.push({
       year: referenceYear + 4,
       type: 'RECOVER_SEED',
       title: 'Take back your original cash from higher-risk growth',
-      summary: `Once your higher-risk growth investments have grown well, take back the exact ₹${tierAmounts[3].toLocaleString('en-IN')} you originally put in and move it to safety. Only the profits stay invested — so even if markets drop later, your own money is already safe.`,
-      estimatedValueInr: Math.round(tierAmounts[3] * 1.9),
+      summary: `The ${formatSimpleInr(t3Amt)} invested in ${t3Names} grows into ${formatSimpleInr(t3Future)}. Return of ${t3GainPct}%. Take back your original ${formatSimpleInr(t3Amt)} to safety and let the remaining ${formatSimpleInr(t3Future - t3Amt)} profit keep growing.`,
+      estimatedValueInr: t3Future,
       valueLabel: `Expected Value of Your Growth Slice (${referenceYear + 4})`,
       projectedPortfolioValueInr: projectTotalPortfolio(4),
-      actionNote: `Move your original ₹${tierAmounts[3].toLocaleString('en-IN')} back into safe savings. Let the remaining profits stay invested for the long run.`,
+      actionNote: `Move your original ${formatSimpleInr(t3Amt)} back into safe savings. Let the remaining ${formatSimpleInr(t3Future - t3Amt)} profit stay invested for the long run.`,
     });
   }
 
@@ -822,11 +855,11 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
       year: goalYear,
       type: 'GOAL_FUNDED',
       title: `Ready to pay for: ${gb.title}`,
-      summary: `Something that costs ₹${gb.costTodayInr.toLocaleString('en-IN')} today will likely cost around ₹${gb.futureNeedInr.toLocaleString('en-IN')} in ${goalYear} because prices rise over time. This milestone sets aside that full amount while the rest of your money keeps growing for later goals.`,
+      summary: `Your "${gb.title}" goal costs ${formatSimpleInr(gb.costTodayInr)} today and grows to ${formatSimpleInr(gb.futureNeedInr)} needed in ${goalYear} (after ${Math.round(inflationRate * 100)}% yearly price rise over ${gb.yearsLeft} year${gb.yearsLeft === 1 ? '' : 's'}).`,
       estimatedValueInr: gb.futureNeedInr,
       valueLabel: `Amount Set Aside for "${gb.title}"`,
       projectedPortfolioValueInr: projectTotalPortfolio(Math.max(1, gb.yearsLeft)),
-      actionNote: `About 6 to 12 months before you need to pay for "${gb.title}", move ₹${gb.futureNeedInr.toLocaleString('en-IN')} into a regular bank account or instant-withdrawal fund so a sudden market dip never affects your plans.`,
+      actionNote: `About 6 to 12 months before you need to pay for "${gb.title}", move ${formatSimpleInr(gb.futureNeedInr)} into a regular bank account or instant-withdrawal fund so a sudden market dip never affects your plans.`,
     });
   }
 
