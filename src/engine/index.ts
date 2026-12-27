@@ -747,6 +747,7 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     goalsByYearsOffset.set(offset, list);
   }
 
+  const netPortfolioBeforeYearGoals = new Map<number, number>();
   const netPortfolioAfterYear = new Map<number, number>();
   const goalWithdrawalSnapshots = new Map<
     string,
@@ -756,6 +757,7 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
   let runningBalance = capital;
   for (let yr = 1; yr <= maxGoalOffset + 2; yr++) {
     runningBalance = Math.round(runningBalance * (1 + blendedRate) + annualSip);
+    netPortfolioBeforeYearGoals.set(yr, runningBalance);
     const dueGoals = goalsByYearsOffset.get(yr) ?? [];
     for (const gb of dueGoals) {
       const beforeInr = runningBalance;
@@ -769,7 +771,7 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
 
   const projectTotalPortfolio = (yearsFromNow: number): number => {
     const yrs = Math.max(1, yearsFromNow);
-    const cached = netPortfolioAfterYear.get(yrs);
+    const cached = netPortfolioBeforeYearGoals.get(yrs);
     if (cached !== undefined) return cached;
     const lumpGrowth = calculateFloor(capital, blendedRate, yrs);
     const sipGrowth =
@@ -909,7 +911,14 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     });
   }
 
-  roadmapEvents.sort((a, b) => a.year - b.year);
+  // Within the same year, place check-ins/maturities/seed-recovery BEFORE goal payouts
+  // so the balance shown before withdrawal matches the subtraction on the Goal Ready card.
+  roadmapEvents.sort((a, b) => {
+    if (a.year !== b.year) return a.year - b.year;
+    const aIsGoal = a.type === 'GOAL_FUNDED' ? 1 : 0;
+    const bIsGoal = b.type === 'GOAL_FUNDED' ? 1 : 0;
+    return aIsGoal - bIsGoal;
+  });
 
   return {
     id: options?.planId ?? `plan-${Date.now()}`,
