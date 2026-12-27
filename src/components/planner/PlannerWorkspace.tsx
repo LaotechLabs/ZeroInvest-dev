@@ -1452,7 +1452,9 @@ export function PlannerWorkspace({
 
               {plan.preferenceWarnings && plan.preferenceWarnings.length > 0 ? (
                 <div className="rounded-callout border border-warning/30 bg-warning/10 px-6 py-4 text-xs text-warning sm:text-sm">
-                  <p className="font-semibold">A quick heads-up on saved preferences:</p>
+                  <p className="font-semibold">
+                    Your saved preferences are incompatible with your planning needs:
+                  </p>
                   <ul className="mt-1 space-y-1">
                     {plan.preferenceWarnings.map((w) => (
                       <li key={w}>• {w}</li>
