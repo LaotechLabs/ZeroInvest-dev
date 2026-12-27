@@ -50,11 +50,17 @@ test.describe('ZeroInvest Platform — UEP Journeys 1–4', () => {
     await page.getByRole('button', { name: /Everyday Saver/i }).click();
     await expect(page).toHaveURL(/\/planner/);
 
-    // 7. Quick-fill example profile, compute plan & inspect S4 Tier Drawer
+    // 7. Quick-fill example profile, step through 1 -> 2 -> 3 (AI Planner Chat), compute plan & inspect S4 Tier Drawer
     await page
       .getByRole('button', { name: /Try an example profile/i })
       .first()
       .click();
+    await expect(page.getByTestId('planner-step-1')).toBeVisible();
+    await expect(page.getByTestId('planner-step-2')).toHaveCount(0);
+    await page.getByRole('button', { name: /Next: Add Your Life Goals/i }).click();
+    await expect(page.getByTestId('planner-step-2')).toBeVisible();
+    await page.getByRole('button', { name: /Next: AI Planner Chat/i }).click();
+    await expect(page.getByTestId('planner-step-3')).toBeVisible();
     await page.getByRole('button', { name: /Build My ZeroInvest Plan/i }).click();
     await expect(page.getByTestId('planner-results-view')).toBeVisible();
 
@@ -78,6 +84,8 @@ test.describe('ZeroInvest Platform — UEP Journeys 1–4', () => {
       .getByRole('button', { name: /Try an example profile/i })
       .first()
       .click();
+    await page.getByRole('button', { name: /Next: Add Your Life Goals/i }).click();
+    await page.getByRole('button', { name: /Next: AI Planner Chat/i }).click();
     await page.getByRole('button', { name: /Build My ZeroInvest Plan/i }).click();
     await expect(page.getByTestId('planner-results-view')).toBeVisible();
 

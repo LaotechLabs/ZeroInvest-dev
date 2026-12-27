@@ -57,6 +57,15 @@ describe('Module M3: Auth Gate, Planner, Tier Drawer & Report UI', () => {
     });
 
     fireEvent.click(screen.getAllByRole('button', { name: /Try an example profile/i })[0]);
+
+    // Step 1 is visible; Step 2 & Step 3 are not visible yet
+    expect(screen.getByTestId('planner-step-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('planner-step-2')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('planner-step-3')).not.toBeInTheDocument();
+
+    // Advance to Step 2 (Life Goals)
+    fireEvent.click(screen.getByRole('button', { name: /Next: Add Your Life Goals/i }));
+    expect(screen.getByTestId('planner-step-2')).toBeInTheDocument();
     expect(screen.getByText("Daughter's Higher Education")).toBeInTheDocument();
 
     // Remove goal -> Undo toast restores it
@@ -65,6 +74,13 @@ describe('Module M3: Auth Gate, Planner, Tier Drawer & Report UI', () => {
     expect(toast).toHaveTextContent(/Removed “European Family Travel”/i);
     fireEvent.click(within(toast).getByRole('button', { name: /Restore Goal/i }));
     expect(screen.getByText('European Family Travel')).toBeInTheDocument();
+
+    // Advance to Step 3 (AI Planner Chat)
+    fireEvent.click(screen.getByRole('button', { name: /Next: AI Planner Chat/i }));
+    expect(await screen.findByTestId('planner-step-3')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-planner-chat').textContent?.length).toBeGreaterThan(20);
+    });
 
     // Build plan -> Click Tier 1 card -> Drawer opens
     fireEvent.click(screen.getByRole('button', { name: /Build My ZeroInvest Plan/i }));
@@ -133,17 +149,28 @@ describe('Module M3: Auth Gate, Planner, Tier Drawer & Report UI', () => {
       expect(screen.getAllByRole('button', { name: /Try an example profile/i }).length).toBeGreaterThan(0);
     });
 
-    // Jargon checkbox must not appear in intake
+    // Jargon checkboxes must not appear in intake
     expect(screen.queryByText(/Accredited Investor \(₹1 L SIF access\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/My Basic Needs Foundation is already secured/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Allow Conscious Growth Turbo Acceleration/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: /Try an example profile/i })[0]);
 
-    // Select ₹2 Crore+ income / ₹7.5 Crore+ net worth & NRI status in plain English
+    // Select ₹2 Crore+ income / ₹7.5 Crore+ net worth, NRI status, and monthly expenses in plain English
+    fireEvent.change(screen.getByLabelText(/Estimated Monthly Household Expenses/i), {
+      target: { value: '80000' },
+    });
     fireEvent.change(screen.getByLabelText(/Annual Income or Net Worth/i), {
       target: { value: '2CR_PLUS' },
     });
     fireEvent.change(screen.getByLabelText(/Residency Status/i), {
       target: { value: 'NRI' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Next: Add Your Life Goals/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Next: AI Planner Chat/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('planner-step-3')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Build My ZeroInvest Plan/i }));

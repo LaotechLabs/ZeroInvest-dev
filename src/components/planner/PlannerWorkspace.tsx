@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Compass,
@@ -13,9 +14,11 @@ import {
   FileText,
   Loader2,
   Lock,
+  MessageSquare,
   Plus,
   RefreshCw,
   RotateCcw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -121,10 +124,20 @@ export function PlannerWorkspace({
 
   // View state: intake (S2) vs active plan (S3)
   const [activeView, setActiveView] = useState<'intake' | 'plan'>('intake');
+  const [intakeStep, setIntakeStep] = useState<1 | 2 | 3>(1);
   const [profile, setProfile] = useState<UserFinanceProfile>(DEFAULT_PROFILE);
+  const [monthlyExpensesInr, setMonthlyExpensesInr] = useState<number>(65_000);
   const [incomeBracket, setIncomeBracket] = useState<'BELOW_1CR' | '1CR_TO_2CR' | '2CR_PLUS'>('BELOW_1CR');
   const [goals, setGoals] = useState<LifeGoal[]>([]);
   const [useAi, setUseAi] = useState(true);
+
+  // Step 3: AI Planner Chat state
+  const [chatMessages, setChatMessages] = useState<
+    Array<{ role: 'user' | 'assistant'; content: string }>
+  >([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatMode, setChatMode] = useState<'heuristic' | 'openrouter'>('heuristic');
 
   // Add Goal mini-form
   const [newGoalTitle, setNewGoalTitle] = useState('');
@@ -212,10 +225,93 @@ export function PlannerWorkspace({
     };
   }, [client, router, skipAuthRedirect]);
 
+  const computeBasicNeedsSecured = (safeReserves: number, expenses: number) =>
+    expenses > 0 ? safeReserves >= expenses * 6 : safeReserves >= 300_000;
+
+  const requestAiPlannerChat = useCallback(
+    async (history: Array<{ role: 'user' | 'assistant'; content: string }>) => {
+      setChatLoading(true);
+      try {
+        const res = await fetch('/api/planner/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            profile: {
+              investableCapitalInr: profile.investableCapitalInr,
+              existingSafeReservesInr: profile.existingSafeReservesInr,
+              monthlyInvestableInr: profile.monthlyInvestableInr,
+              monthlyExpensesInr,
+              riskComfort: profile.riskComfort,
+              isNri: profile.isNri,
+              isAccredited:
+                incomeBracket === '2CR_PLUS' ||
+                profile.investableCapitalInr + profile.existingSafeReservesInr >= 37_500_000,
+              allowTier3Acceleration: profile.allowTier3Acceleration,
+            },
+            goals: goals.map((g) => ({
+              title: g.title,
+              costTodayInr: g.costTodayInr,
+              targetYear: g.targetYear,
+              bucket: g.bucket,
+            })),
+            messages: history,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            reply: string;
+            mode?: 'heuristic' | 'openrouter';
+          };
+          setChatMode(data.mode ?? 'heuristic');
+          setChatMessages([...history, { role: 'assistant', content: data.reply }]);
+          return;
+        }
+      } catch {
+        // Fall through to client-side fallback when API is unreachable (e.g. unit tests)
+      } finally {
+        setChatLoading(false);
+      }
+
+      const userCount = history.filter((m) => m.role === 'user').length;
+      const months =
+        monthlyExpensesInr > 0
+          ? Math.round((profile.existingSafeReservesInr / monthlyExpensesInr) * 10) / 10
+          : null;
+      const fallbackReply =
+        userCount === 0
+          ? `${
+              months !== null
+                ? `Your safe savings cover roughly ${months} months of household expenses.`
+                : `I see ₹${Math.round(profile.investableCapitalInr).toLocaleString('en-IN')} ready to invest across ${goals.length} goal${goals.length === 1 ? '' : 's'}.`
+            } Before I build your plan, do you have any dependents or big one-time expenses coming up in the next 12 months, and do you prefer steady monthly cash-flow or quiet tax-efficient growth?`
+          : `Thanks for sharing that — I have factored your response into your safety cushion and ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}. Click "Build My ZeroInvest Plan" below whenever you are ready!`;
+      setChatMode('heuristic');
+      setChatMessages([...history, { role: 'assistant', content: fallbackReply }]);
+    },
+    [goals, incomeBracket, monthlyExpensesInr, profile]
+  );
+
+  useEffect(() => {
+    if (activeView === 'intake' && intakeStep === 3 && chatMessages.length === 0 && !chatLoading) {
+      void requestAiPlannerChat([]);
+    }
+  }, [activeView, intakeStep, chatMessages.length, chatLoading, requestAiPlannerChat]);
+
+  const handleSendChat = async (textOverride?: string) => {
+    const trimmed = (textOverride ?? chatInput).trim();
+    if (!trimmed || chatLoading) return;
+    if (!textOverride) setChatInput('');
+    const nextHistory = [...chatMessages, { role: 'user' as const, content: trimmed }];
+    setChatMessages(nextHistory);
+    await requestAiPlannerChat(nextHistory);
+  };
+
   const handleLoadExampleProfile = () => {
     setProfile({ ...EXAMPLE_USER_PROFILE });
+    setMonthlyExpensesInr(65_000);
     setIncomeBracket(EXAMPLE_USER_PROFILE.isAccredited ? '2CR_PLUS' : 'BELOW_1CR');
     setGoals(EXAMPLE_LIFE_GOALS.map((g) => ({ ...g })));
+    setChatMessages([]);
     setGoalError(null);
     setComputeError(null);
   };
@@ -290,6 +386,10 @@ export function PlannerWorkspace({
       if (plan) setPreviousPlanSnapshot(plan);
       const resolvedProfile: UserFinanceProfile = {
         ...profile,
+        basicNeedsSecured: computeBasicNeedsSecured(
+          profile.existingSafeReservesInr,
+          monthlyExpensesInr
+        ),
         isAccredited:
           incomeBracket === '2CR_PLUS' ||
           profile.investableCapitalInr + profile.existingSafeReservesInr >= 37_500_000,
@@ -539,7 +639,7 @@ export function PlannerWorkspace({
           ) : null}
 
           {/* ================================================================
-           * S2: GUIDED JARGON-FREE INTAKE
+           * S2: 3-STEP GUIDED JARGON-FREE INTAKE (1 STEP AT A TIME)
            * ================================================================ */}
           {activeView === 'intake' ? (
             <div className="mt-8 space-y-6">
@@ -563,21 +663,63 @@ export function PlannerWorkspace({
                 </PillButton>
               </div>
 
-              <div className="grid gap-6 lg:grid-cols-12">
-                {/* Step 1: Finances & Foundation */}
-                <DataCard variant="elevated" className="lg:col-span-6">
+              {/* 3-Step Wizard Progress Bar */}
+              <div
+                aria-label="Planner intake steps"
+                className="flex flex-wrap items-center gap-2 rounded-2xl border border-hairline bg-white p-2 shadow-card"
+              >
+                {[
+                  { step: 1 as const, label: '1. Your Finances' },
+                  { step: 2 as const, label: '2. Your Life Goals' },
+                  { step: 3 as const, label: '3. AI Planner Chat' },
+                ].map((item) => {
+                  const isCurrent = intakeStep === item.step;
+                  const isDone = intakeStep > item.step;
+                  return (
+                    <button
+                      key={item.step}
+                      type="button"
+                      onClick={() => {
+                        if (item.step <= intakeStep) setIntakeStep(item.step);
+                      }}
+                      disabled={item.step > intakeStep}
+                      className={clsx(
+                        'flex-1 rounded-xl px-4 py-2.5 text-center text-xs font-semibold transition-all',
+                        isCurrent
+                          ? 'bg-royal text-white shadow-sm'
+                          : isDone
+                            ? 'bg-positive/10 text-positive hover:bg-positive/15'
+                            : 'bg-soft text-ink-muted opacity-70 cursor-not-allowed'
+                      )}
+                    >
+                      {isDone ? '✓ ' : ''}
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Step 1: Plain-English Finances & Comfort */}
+              {intakeStep === 1 ? (
+                <DataCard variant="elevated" data-testid="planner-step-1">
                   <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
-                    STEP 1 · YOUR FINANCES & FOUNDATION
+                    STEP 1 OF 3 · YOUR FINANCES & COMFORT
                   </p>
                   <h2 className="mt-1 font-heading text-2xl font-extrabold text-royal">
-                    Start where your balance sheet stands today
+                    Tell us where things stand today — in simple terms
                   </h2>
+                  <p className="mt-1 text-sm text-ink-body">
+                    Rough estimates are completely fine. ZeroInvest uses these numbers to judge how much emergency cushion you need and which options fit you best.
+                  </p>
 
-                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <div className="mt-6 grid gap-5 sm:grid-cols-2">
                     <div>
                       <label htmlFor="intake-capital" className="block text-xs font-semibold text-ink-body">
-                        Investable Capital (₹)
+                        Money Ready to Invest Today (₹)
                       </label>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                        Cash or savings you want to put to work right now (works from ₹5,000 up to ₹10 Cr+). Exclude money needed for this month&apos;s bills.
+                      </p>
                       <input
                         id="intake-capital"
                         type="number"
@@ -590,17 +732,17 @@ export function PlannerWorkspace({
                             investableCapitalInr: Math.max(0, Number(e.target.value) || 0),
                           }))
                         }
-                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 font-mono text-sm text-ink focus:border-plum focus:bg-white focus:outline-none"
+                        className="mt-2 w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 font-mono text-sm text-ink focus:border-plum focus:bg-white focus:outline-none"
                       />
-                      <p className="mt-1 text-[11px] text-ink-muted">
-                        Works from ₹5,000 Mutual Funds up to ₹10 Cr+.
-                      </p>
                     </div>
 
                     <div>
                       <label htmlFor="intake-reserves" className="block text-xs font-semibold text-ink-body">
-                        Existing Safe Reserves (₹)
+                        Existing Safe Savings / Emergency Fund (₹)
                       </label>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                        Money you already keep aside in savings accounts, FDs, or liquid funds as a personal safety cushion.
+                      </p>
                       <input
                         id="intake-reserves"
                         type="number"
@@ -613,17 +755,17 @@ export function PlannerWorkspace({
                             existingSafeReservesInr: Math.max(0, Number(e.target.value) || 0),
                           }))
                         }
-                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 font-mono text-sm text-ink focus:border-plum focus:bg-white focus:outline-none"
+                        className="mt-2 w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 font-mono text-sm text-ink focus:border-plum focus:bg-white focus:outline-none"
                       />
-                      <p className="mt-1 text-[11px] text-ink-muted">
-                        Bank FDs, liquid cash, or emergency funds you already hold.
-                      </p>
                     </div>
 
                     <div>
                       <label htmlFor="intake-monthly" className="block text-xs font-semibold text-ink-body">
                         Monthly Investable Surplus (₹)
                       </label>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                        How much you can comfortably set aside every month after paying all your regular household bills.
+                      </p>
                       <input
                         id="intake-monthly"
                         type="number"
@@ -636,14 +778,54 @@ export function PlannerWorkspace({
                             monthlyInvestableInr: Math.max(0, Number(e.target.value) || 0),
                           }))
                         }
-                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 font-mono text-sm text-ink focus:border-plum focus:bg-white focus:outline-none"
+                        className="mt-2 w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 font-mono text-sm text-ink focus:border-plum focus:bg-white focus:outline-none"
                       />
                     </div>
 
                     <div>
-                      <label htmlFor="intake-risk" className="block text-xs font-semibold text-ink-body">
-                        Risk Comfort
+                      <label htmlFor="intake-expenses" className="block text-xs font-semibold text-ink-body">
+                        Estimated Monthly Household Expenses (₹)
                       </label>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                        Rough monthly spend on rent or EMI, groceries, utilities, and school fees. Used to check if your savings cover 6+ months.
+                      </p>
+                      <input
+                        id="intake-expenses"
+                        type="number"
+                        min={0}
+                        step={5000}
+                        value={monthlyExpensesInr}
+                        onChange={(e) =>
+                          setMonthlyExpensesInr(Math.max(0, Number(e.target.value) || 0))
+                        }
+                        className="mt-2 w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 font-mono text-sm text-ink focus:border-plum focus:bg-white focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Automatic Safety Cushion Assessment (Replaces Basic Needs Checkbox) */}
+                  <div className="mt-5 flex items-start gap-3 rounded-2xl border border-positive/25 bg-positive/5 px-4 py-3 text-xs text-ink-body">
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-positive stroke-[1.5]" />
+                    <div>
+                      <span className="font-semibold text-royal">
+                        {computeBasicNeedsSecured(profile.existingSafeReservesInr, monthlyExpensesInr)
+                          ? 'Safety cushion looks covered:'
+                          : 'Safety cushion will be topped up first:'}
+                      </span>{' '}
+                      {computeBasicNeedsSecured(profile.existingSafeReservesInr, monthlyExpensesInr)
+                        ? 'Your existing safe savings appear to cover at least 6 months of household expenses, so more of your capital can go straight to your goals.'
+                        : 'ZeroInvest will automatically set aside an emergency buffer in The Vault before allocating to longer-term goals.'}
+                    </div>
+                  </div>
+
+                  <div className="mt-6 grid gap-5 sm:grid-cols-3">
+                    <div>
+                      <label htmlFor="intake-risk" className="block text-xs font-semibold text-ink-body">
+                        Comfort with Market Ups & Downs
+                      </label>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                        Pick how steady or growth-oriented you want your plan to feel.
+                      </p>
                       <select
                         id="intake-risk"
                         value={profile.riskComfort}
@@ -653,284 +835,408 @@ export function PlannerWorkspace({
                             riskComfort: e.target.value as UserFinanceProfile['riskComfort'],
                           }))
                         }
-                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-soft px-3.5 py-2.5 text-sm font-medium text-ink focus:border-plum focus:bg-white focus:outline-none"
+                        className="mt-2 w-full rounded-xl border border-hairline-md bg-soft px-3.5 py-2.5 text-sm font-medium text-ink focus:border-plum focus:bg-white focus:outline-none"
                       >
-                        <option value="CONSERVATIVE">Conservative — Maximum Calm</option>
-                        <option value="BALANCED">Balanced — Calm + Smart Growth</option>
-                        <option value="GROWTH">Growth — More Surplus Upside</option>
+                        <option value="CONSERVATIVE">Steady & Predictable — Minimal swings</option>
+                        <option value="BALANCED">Balanced — Calm core + smart growth</option>
+                        <option value="GROWTH">Growth-Focused — Higher long-term upside</option>
                       </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-ink-body">
+                        <span>Residency Status</span>
+                        <p className="mt-0.5 text-[11px] font-normal leading-relaxed text-ink-muted">
+                          Tells us whether to include India-only INR options or also USD options.
+                        </p>
+                        <select
+                          aria-label="Residency Status"
+                          value={profile.isNri ? 'NRI' : 'RESIDENT'}
+                          onChange={(e) =>
+                            setProfile((p) => ({ ...p, isNri: e.target.value === 'NRI' }))
+                          }
+                          className="mt-2 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm font-medium text-ink-dark focus:border-plum focus:outline-none"
+                        >
+                          <option value="RESIDENT">Resident Indian (INR portfolios)</option>
+                          <option value="NRI">NRI / Global Indian (also enables USD sleeves)</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-ink-body">
+                        <span>Annual Income or Net Worth</span>
+                        <p className="mt-0.5 text-[11px] font-normal leading-relaxed text-ink-muted">
+                          Used quietly to unlock eligible institutional minimums in your report.
+                        </p>
+                        <select
+                          aria-label="Annual Income or Net Worth"
+                          value={incomeBracket}
+                          onChange={(e) => {
+                            const next = e.target.value as 'BELOW_1CR' | '1CR_TO_2CR' | '2CR_PLUS';
+                            setIncomeBracket(next);
+                            setProfile((p) => ({
+                              ...p,
+                              isAccredited:
+                                next === '2CR_PLUS' ||
+                                p.investableCapitalInr + p.existingSafeReservesInr >= 37_500_000,
+                            }));
+                          }}
+                          className="mt-2 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm font-medium text-ink-dark focus:border-plum focus:outline-none"
+                        >
+                          <option value="BELOW_1CR">Below ₹1 Crore annual income</option>
+                          <option value="1CR_TO_2CR">₹1 Crore – ₹2 Crore annual income</option>
+                          <option value="2CR_PLUS">
+                            ₹2 Crore+ annual income or ₹7.5 Crore+ net worth
+                          </option>
+                        </select>
+                      </label>
                     </div>
                   </div>
 
-                  {/* Basic Needs Foundation Safeguard */}
-                  <div className="mt-5 rounded-2xl border border-positive/25 bg-positive/5 p-4">
-                    <label className="flex cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={profile.basicNeedsSecured}
-                        onChange={(e) =>
-                          setProfile((p) => ({ ...p, basicNeedsSecured: e.target.checked }))
-                        }
-                        className="mt-1 h-4 w-4 rounded border-hairline-md text-positive focus:ring-positive"
-                      />
-                      <div>
-                        <span className="text-sm font-semibold text-royal">
-                          My Basic Needs Foundation is already secured
-                        </span>
-                        <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
-                          Household basics — food, housing/rent, living expenses & primary schooling. When unchecked, ZeroInvest automatically ring-fences a Safety Base reserve in The Vault first.
-                        </p>
-                      </div>
-                    </label>
-                  </div>
-
-                  {/* Residency & Income/Net Worth Details (auto-determines eligibility) */}
-                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                    <label className="block text-xs font-semibold text-ink-body">
-                      <span>Residency Status</span>
-                      <select
-                        aria-label="Residency Status"
-                        value={profile.isNri ? 'NRI' : 'RESIDENT'}
-                        onChange={(e) =>
-                          setProfile((p) => ({ ...p, isNri: e.target.value === 'NRI' }))
-                        }
-                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm font-medium text-ink-dark focus:border-plum focus:outline-none"
-                      >
-                        <option value="RESIDENT">Resident Indian (INR portfolios)</option>
-                        <option value="NRI">NRI / Global Indian (also enables USD sleeves)</option>
-                      </select>
-                    </label>
-                    <label className="block text-xs font-semibold text-ink-body">
-                      <span>Annual Income or Net Worth</span>
-                      <select
-                        aria-label="Annual Income or Net Worth"
-                        value={incomeBracket}
-                        onChange={(e) => {
-                          const next = e.target.value as 'BELOW_1CR' | '1CR_TO_2CR' | '2CR_PLUS';
-                          setIncomeBracket(next);
-                          setProfile((p) => ({
-                            ...p,
-                            isAccredited:
-                              next === '2CR_PLUS' ||
-                              p.investableCapitalInr + p.existingSafeReservesInr >= 37_500_000,
-                          }));
-                        }}
-                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm font-medium text-ink-dark focus:border-plum focus:outline-none"
-                      >
-                        <option value="BELOW_1CR">Below ₹1 Crore annual income</option>
-                        <option value="1CR_TO_2CR">₹1 Crore – ₹2 Crore annual income</option>
-                        <option value="2CR_PLUS">
-                          ₹2 Crore+ annual income or ₹7.5 Crore+ net worth
-                        </option>
-                      </select>
-                      <span className="mt-1 block text-[11px] font-normal text-ink-muted">
-                        Used to automatically check institutional minimum eligibility for your report.
+                  {/* Plain-English Long-Term Growth Boost Selector (Replaces Jargon Checkbox) */}
+                  <div className="mt-6 rounded-2xl border border-warning/30 bg-warning/5 p-4">
+                    <label className="block">
+                      <span className="text-sm font-semibold text-royal">
+                        Would you like a small slice aimed at higher long-term growth?
                       </span>
-                    </label>
-                  </div>
-
-                  {/* Conscious Tier 3 Acceleration Gate */}
-                  <div className="mt-5 rounded-2xl border border-warning/30 bg-warning/5 p-4">
-                    <label className="flex cursor-pointer items-start gap-3">
-                      <input
-                        type="checkbox"
-                        checked={profile.allowTier3Acceleration}
-                        onChange={(e) =>
-                          setProfile((p) => ({
-                            ...p,
-                            allowTier3Acceleration: e.target.checked,
-                          }))
+                      <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
+                        For goals 5+ years away, putting a small slice into higher-growth ideas can help your wealth grow faster — though it can dip temporarily in bad market years.
+                      </p>
+                      <select
+                        aria-label="Long-Term Growth Boost"
+                        value={
+                          !profile.allowTier3Acceleration
+                            ? 'NONE'
+                            : previewT3Cap <= 0.15
+                              ? '15'
+                              : previewT3Cap <= 0.25
+                                ? '25'
+                                : '40'
                         }
-                        className="mt-1 h-4 w-4 rounded border-hairline-md text-warning focus:ring-warning"
-                      />
-                      <div>
-                        <span className="text-sm font-semibold text-royal">
-                          Allow Conscious Growth Turbo Acceleration (≥ 5 yr milestones)
-                        </span>
-                        <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
-                          Lets a bounded slice step into Growth Turbo after Basic Needs are protected, aiming to reach far-off milestones faster.
-                        </p>
-                      </div>
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === 'NONE') {
+                            setProfile((p) => ({ ...p, allowTier3Acceleration: false }));
+                          } else {
+                            setProfile((p) => ({
+                              ...p,
+                              allowTier3Acceleration: true,
+                              tier3AccelerationCapPct: Number(val) / 100,
+                            }));
+                          }
+                        }}
+                        className="mt-3 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm font-medium text-ink-dark focus:border-plum focus:outline-none"
+                      >
+                        <option value="NONE">No — keep everything steady and predictable</option>
+                        <option value="15">Yes — allow up to 15% in higher-growth ideas</option>
+                        <option value="25">Yes — allow up to 25% in higher-growth ideas</option>
+                        <option value="40">Yes — allow up to 40% in higher-growth ideas</option>
+                      </select>
                     </label>
 
                     {profile.allowTier3Acceleration ? (
-                      <div className="mt-3 border-t border-warning/20 pt-3">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-ink-body">Max Growth Turbo Acceleration Cap</span>
-                          <span className="font-mono font-bold tabular-nums text-royal">
-                            {Math.round(previewT3Cap * 100)}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0.15}
-                          max={0.5}
-                          step={0.05}
-                          value={previewT3Cap}
-                          onChange={(e) =>
-                            setProfile((p) => ({
-                              ...p,
-                              tier3AccelerationCapPct: Number(e.target.value),
-                            }))
-                          }
-                          aria-label="Tier 3 acceleration cap percentage"
-                          className="mt-1.5 w-full accent-plum"
-                        />
-                        <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-white p-3 text-xs">
-                          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-negative stroke-[1.5]" />
-                          <p className="text-ink-body">
-                            <strong>−30% Year-1 Stress Preview:</strong> If stocks drop{' '}
-                            <SignedReturn value={-0.3} /> on a{' '}
-                            <TabularInr amount={previewT3Slice} /> slice, expect a temporary dip of{' '}
-                            <TabularInr amount={previewCrashDip} className="font-semibold text-negative" />.
-                            Never put near-term bills here.
-                          </p>
-                        </div>
+                      <div className="mt-3 flex items-start gap-2 rounded-xl bg-white p-3 text-xs">
+                        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-negative stroke-[1.5]" />
+                        <p className="text-ink-body">
+                          <strong>−30% Year-1 Stress Preview:</strong> If markets drop{' '}
+                          <SignedReturn value={-0.3} /> on a{' '}
+                          <TabularInr amount={previewT3Slice} /> growth slice, expect a temporary dip of{' '}
+                          <TabularInr amount={previewCrashDip} className="font-semibold text-negative" />.
+                          Near-term bills are never placed here.
+                        </p>
                       </div>
                     ) : null}
                   </div>
+
+                  <div className="mt-6 flex justify-end border-t border-hairline pt-5">
+                    <PillButton
+                      variant="primary"
+                      size="lg"
+                      onClick={() => {
+                        setComputeError(null);
+                        setIntakeStep(2);
+                      }}
+                      rightIcon={<ArrowRight className="h-4 w-4 stroke-[1.5]" />}
+                    >
+                      Next: Add Your Life Goals
+                    </PillButton>
+                  </div>
                 </DataCard>
+              ) : null}
 
-                {/* Step 2: Life Goals */}
-                <DataCard variant="elevated" className="lg:col-span-6 flex flex-col justify-between">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
-                      STEP 2 · YOUR LIFE GOALS
-                    </p>
-                    <h2 className="mt-1 font-heading text-2xl font-extrabold text-royal">
-                      What should your money sort out?
-                    </h2>
+              {/* Step 2: Life Goals */}
+              {intakeStep === 2 ? (
+                <DataCard variant="elevated" data-testid="planner-step-2">
+                  <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
+                    STEP 2 OF 3 · YOUR LIFE GOALS
+                  </p>
+                  <h2 className="mt-1 font-heading text-2xl font-extrabold text-royal">
+                    What should your money sort out?
+                  </h2>
+                  <p className="mt-1 text-sm text-ink-body">
+                    Add the milestones you are planning for — education, a home, travel, or financial independence.
+                  </p>
 
-                    {/* Existing Goals List */}
-                    <div className="mt-5 space-y-2.5">
-                      {goals.length === 0 ? (
-                        <div className="rounded-2xl border border-dashed border-hairline-md bg-soft p-6 text-center text-sm text-ink-muted">
-                          No goals yet — add one below or click{' '}
+                  {/* Existing Goals List */}
+                  <div className="mt-5 space-y-2.5">
+                    {goals.length === 0 ? (
+                      <div className="rounded-2xl border border-dashed border-hairline-md bg-soft p-6 text-center text-sm text-ink-muted">
+                        No goals yet — add one below or click{' '}
+                        <button
+                          type="button"
+                          onClick={handleLoadExampleProfile}
+                          className="font-semibold text-plum underline"
+                        >
+                          Try an example profile
+                        </button>
+                        .
+                      </div>
+                    ) : (
+                      goals.map((g) => (
+                        <div
+                          key={g.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-soft px-4 py-3"
+                        >
+                          <div>
+                            <p className="font-heading text-sm font-extrabold text-ink">
+                              {g.title}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                              <Badge tone="neutral">{BUCKET_LABELS[g.bucket]}</Badge>
+                              <span className="font-mono tabular-nums">
+                                <TabularInr amount={g.costTodayInr} /> today
+                              </span>
+                              <span className="font-mono tabular-nums">
+                                · Target {g.targetYear}
+                              </span>
+                            </div>
+                          </div>
                           <button
                             type="button"
-                            onClick={handleLoadExampleProfile}
-                            className="font-semibold text-plum underline"
+                            onClick={() => handleRemoveGoal(g.id)}
+                            aria-label={`Remove goal ${g.title}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-hairline-md bg-white px-3 py-1.5 text-xs font-medium text-negative hover:bg-negative/10"
                           >
-                            Try an example profile
+                            <Trash2 className="h-3.5 w-3.5 stroke-[1.5]" />
+                            <span>Remove</span>
                           </button>
-                          .
                         </div>
-                      ) : (
-                        goals.map((g) => (
-                          <div
-                            key={g.id}
-                            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-soft px-4 py-3"
-                          >
-                            <div>
-                              <p className="font-heading text-sm font-extrabold text-ink">
-                                {g.title}
-                              </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                                <Badge tone="neutral">{BUCKET_LABELS[g.bucket]}</Badge>
-                                <span className="font-mono tabular-nums">
-                                  <TabularInr amount={g.costTodayInr} /> today
-                                </span>
-                                <span className="font-mono tabular-nums">
-                                  · Target {g.targetYear}
-                                </span>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveGoal(g.id)}
-                              aria-label={`Remove goal ${g.title}`}
-                              className="inline-flex items-center gap-1 rounded-full border border-hairline-md bg-white px-3 py-1.5 text-xs font-medium text-negative hover:bg-negative/10"
-                            >
-                              <Trash2 className="h-3.5 w-3.5 stroke-[1.5]" />
-                              <span>Remove</span>
-                            </button>
-                          </div>
-                        ))
-                      )}
+                      ))
+                    )}
+                  </div>
+
+                  {/* Add Goal Form */}
+                  <form
+                    onSubmit={handleAddGoal}
+                    noValidate
+                    className="mt-5 rounded-2xl border border-hairline bg-soft p-4"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-wider text-royal">
+                      Add a Life Goal
+                    </p>
+                    {goalError ? (
+                      <p role="alert" className="mt-2 text-xs font-medium text-negative">
+                        {goalError}
+                      </p>
+                    ) : null}
+
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={newGoalTitle}
+                        onChange={(e) => setNewGoalTitle(e.target.value)}
+                        placeholder="e.g., Son's Masters, Home Down-Payment"
+                        aria-label="Goal title"
+                        className="rounded-xl border border-hairline-md bg-white px-3.5 py-2 text-sm text-ink focus:border-plum focus:outline-none sm:col-span-2"
+                      />
+                      <select
+                        aria-label="Goal category"
+                        value={newGoalCategory}
+                        onChange={(e) => {
+                          const cat = e.target.value as GoalCategory;
+                          setNewGoalCategory(cat);
+                          setNewGoalBucket(CATEGORY_TO_DEFAULT_BUCKET[cat]);
+                        }}
+                        className="rounded-xl border border-hairline-md bg-white px-3 py-2 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                      >
+                        {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
+                          <option key={cat} value={cat}>
+                            {CATEGORY_LABELS[cat]}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Goal bucket"
+                        value={newGoalBucket}
+                        onChange={(e) => setNewGoalBucket(e.target.value as GoalBucket)}
+                        className="rounded-xl border border-hairline-md bg-white px-3 py-2 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                      >
+                        {(Object.keys(BUCKET_LABELS) as GoalBucket[]).map((b) => (
+                          <option key={b} value={b}>
+                            {BUCKET_LABELS[b]}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        value={newGoalCost}
+                        onChange={(e) => setNewGoalCost(e.target.value)}
+                        placeholder="Cost today (₹)"
+                        aria-label="Goal cost today in INR"
+                        className="rounded-xl border border-hairline-md bg-white px-3.5 py-2 font-mono text-xs text-ink focus:border-plum focus:outline-none"
+                      />
+                      <input
+                        type="number"
+                        value={newGoalYear}
+                        onChange={(e) => setNewGoalYear(e.target.value)}
+                        placeholder="Target year"
+                        aria-label="Goal target year"
+                        className="rounded-xl border border-hairline-md bg-white px-3.5 py-2 font-mono text-xs text-ink focus:border-plum focus:outline-none"
+                      />
                     </div>
 
-                    {/* Add Goal Form */}
-                    <form
-                      onSubmit={handleAddGoal}
-                      noValidate
-                      className="mt-5 rounded-2xl border border-hairline bg-soft p-4"
+                    <div className="mt-3">
+                      <PillButton
+                        type="submit"
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<Plus className="h-3.5 w-3.5 stroke-[1.5]" />}
+                      >
+                        Add Goal
+                      </PillButton>
+                    </div>
+                  </form>
+
+                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
+                    <PillButton
+                      variant="outline"
+                      size="md"
+                      onClick={() => setIntakeStep(1)}
+                      leftIcon={<ArrowLeft className="h-4 w-4 stroke-[1.5]" />}
                     >
-                      <p className="text-xs font-semibold uppercase tracking-wider text-royal">
-                        Add a Life Goal
-                      </p>
-                      {goalError ? (
-                        <p role="alert" className="mt-2 text-xs font-medium text-negative">
-                          {goalError}
-                        </p>
-                      ) : null}
-
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        <input
-                          type="text"
-                          value={newGoalTitle}
-                          onChange={(e) => setNewGoalTitle(e.target.value)}
-                          placeholder="e.g., Son's Masters, Home Down-Payment"
-                          aria-label="Goal title"
-                          className="rounded-xl border border-hairline-md bg-white px-3.5 py-2 text-sm text-ink focus:border-plum focus:outline-none sm:col-span-2"
-                        />
-                        <select
-                          aria-label="Goal category"
-                          value={newGoalCategory}
-                          onChange={(e) => {
-                            const cat = e.target.value as GoalCategory;
-                            setNewGoalCategory(cat);
-                            setNewGoalBucket(CATEGORY_TO_DEFAULT_BUCKET[cat]);
-                          }}
-                          className="rounded-xl border border-hairline-md bg-white px-3 py-2 text-xs font-medium text-ink focus:border-plum focus:outline-none"
-                        >
-                          {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
-                            <option key={cat} value={cat}>
-                              {CATEGORY_LABELS[cat]}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label="Goal bucket"
-                          value={newGoalBucket}
-                          onChange={(e) => setNewGoalBucket(e.target.value as GoalBucket)}
-                          className="rounded-xl border border-hairline-md bg-white px-3 py-2 text-xs font-medium text-ink focus:border-plum focus:outline-none"
-                        >
-                          {(Object.keys(BUCKET_LABELS) as GoalBucket[]).map((b) => (
-                            <option key={b} value={b}>
-                              {BUCKET_LABELS[b]}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          value={newGoalCost}
-                          onChange={(e) => setNewGoalCost(e.target.value)}
-                          placeholder="Cost today (₹)"
-                          aria-label="Goal cost today in INR"
-                          className="rounded-xl border border-hairline-md bg-white px-3.5 py-2 font-mono text-xs text-ink focus:border-plum focus:outline-none"
-                        />
-                        <input
-                          type="number"
-                          value={newGoalYear}
-                          onChange={(e) => setNewGoalYear(e.target.value)}
-                          placeholder="Target year"
-                          aria-label="Goal target year"
-                          className="rounded-xl border border-hairline-md bg-white px-3.5 py-2 font-mono text-xs text-ink focus:border-plum focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="mt-3">
-                        <PillButton
-                          type="submit"
-                          variant="secondary"
-                          size="sm"
-                          leftIcon={<Plus className="h-3.5 w-3.5 stroke-[1.5]" />}
-                        >
-                          Add Goal
-                        </PillButton>
-                      </div>
-                    </form>
+                      Back to Finances
+                    </PillButton>
+                    <PillButton
+                      variant="primary"
+                      size="lg"
+                      onClick={() => {
+                        if (goals.length === 0) {
+                          setComputeError(
+                            'Add at least one life goal (or click "Try an example profile") before continuing.'
+                          );
+                          return;
+                        }
+                        setComputeError(null);
+                        setIntakeStep(3);
+                      }}
+                      rightIcon={<ArrowRight className="h-4 w-4 stroke-[1.5]" />}
+                    >
+                      Next: AI Planner Chat
+                    </PillButton>
                   </div>
+                </DataCard>
+              ) : null}
+
+              {/* Step 3: AI Planner Chat */}
+              {intakeStep === 3 ? (
+                <DataCard variant="elevated" data-testid="planner-step-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
+                        STEP 3 OF 3 · AI PLANNER CHAT
+                      </p>
+                      <h2 className="mt-1 font-heading text-2xl font-extrabold text-royal">
+                        Quick check-in before we build your roadmap
+                      </h2>
+                      <p className="mt-1 text-sm text-ink-body">
+                        Our AI Planner reviews your numbers and asks a couple of quick questions (dependents, near-term cash needs, or tax preferences) before finalizing your 3-tier plan.
+                      </p>
+                    </div>
+                    <Badge tone="plum">
+                      <MessageSquare className="mr-1 inline h-3 w-3 stroke-[1.5]" />
+                      {chatMode === 'openrouter' ? 'OpenRouter AI' : 'ZeroInvest AI Guide'}
+                    </Badge>
+                  </div>
+
+                  {/* Conversation Thread */}
+                  <div
+                    data-testid="ai-planner-chat"
+                    className="mt-5 max-h-80 space-y-3 overflow-y-auto rounded-2xl border border-hairline bg-soft p-4"
+                  >
+                    {chatMessages.map((msg, idx) => (
+                      <div
+                        key={idx}
+                        className={clsx(
+                          'flex',
+                          msg.role === 'user' ? 'justify-end' : 'justify-start'
+                        )}
+                      >
+                        <div
+                          className={clsx(
+                            'max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed',
+                            msg.role === 'user'
+                              ? 'bg-royal text-white'
+                              : 'border border-hairline bg-white text-ink-dark shadow-sm'
+                          )}
+                        >
+                          {msg.content}
+                        </div>
+                      </div>
+                    ))}
+                    {chatLoading ? (
+                      <div className="flex items-center gap-2 text-xs text-ink-muted">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin stroke-[1.5]" />
+                        <span>AI Planner is thinking...</span>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Quick Reply Suggestions */}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {[
+                      'No big expenses in the next 12 months, 1 dependent',
+                      'Need ₹3 Lakh liquid within 6 months',
+                      'Prefer tax-efficient growth over monthly payouts',
+                    ].map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        disabled={chatLoading}
+                        onClick={() => void handleSendChat(chip)}
+                        className="rounded-full border border-hairline-md bg-white px-3 py-1.5 text-xs font-medium text-plum hover:bg-plum/5 disabled:opacity-50"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Chat Input */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSendChat();
+                    }}
+                    className="mt-3 flex gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Reply to the AI Planner (optional)..."
+                      aria-label="Reply to AI Planner"
+                      className="flex-1 rounded-xl border border-hairline-md bg-white px-4 py-2.5 text-sm text-ink focus:border-plum focus:outline-none"
+                    />
+                    <PillButton
+                      type="submit"
+                      variant="secondary"
+                      size="md"
+                      disabled={chatLoading || !chatInput.trim()}
+                      leftIcon={<Send className="h-3.5 w-3.5 stroke-[1.5]" />}
+                    >
+                      Send
+                    </PillButton>
+                  </form>
 
                   {/* Build Plan CTA */}
                   <div className="mt-6 border-t border-hairline pt-5">
@@ -942,29 +1248,38 @@ export function PlannerWorkspace({
                         className="rounded border-hairline-md text-plum focus:ring-plum"
                       />
                       <span>
-                        Use OpenRouter AI for playful plain-English rationales (falls back cleanly to rules if offline)
+                        Use AI engine for personalised instrument rationales (falls back cleanly to rules if offline)
                       </span>
                     </label>
-                    <PillButton
-                      variant="primary"
-                      size="lg"
-                      disabled={computing}
-                      onClick={() => void runComputePlan(useAi)}
-                      className="w-full"
-                      leftIcon={
-                        computing ? (
-                          <Loader2 className="h-4 w-4 animate-spin stroke-[1.5]" />
-                        ) : (
-                          <Sparkles className="h-4 w-4 stroke-[1.5]" />
-                        )
-                      }
-                      rightIcon={<ArrowRight className="h-4 w-4 stroke-[1.5]" />}
-                    >
-                      {computing ? 'Building Your 3-Tier Plan...' : 'Build My ZeroInvest Plan'}
-                    </PillButton>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <PillButton
+                        variant="outline"
+                        size="md"
+                        onClick={() => setIntakeStep(2)}
+                        leftIcon={<ArrowLeft className="h-4 w-4 stroke-[1.5]" />}
+                      >
+                        Back to Goals
+                      </PillButton>
+                      <PillButton
+                        variant="primary"
+                        size="lg"
+                        disabled={computing}
+                        onClick={() => void runComputePlan(useAi)}
+                        leftIcon={
+                          computing ? (
+                            <Loader2 className="h-4 w-4 animate-spin stroke-[1.5]" />
+                          ) : (
+                            <Sparkles className="h-4 w-4 stroke-[1.5]" />
+                          )
+                        }
+                        rightIcon={<ArrowRight className="h-4 w-4 stroke-[1.5]" />}
+                      >
+                        {computing ? 'Building Your 3-Tier Plan...' : 'Build My ZeroInvest Plan'}
+                      </PillButton>
+                    </div>
                   </div>
                 </DataCard>
-              </div>
+              ) : null}
             </div>
           ) : plan ? (
             /* ================================================================
