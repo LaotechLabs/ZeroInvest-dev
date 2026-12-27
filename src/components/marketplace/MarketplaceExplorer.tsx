@@ -473,8 +473,8 @@ export function MarketplaceExplorer({
           {/* Compact Deep Royal Purple (#2D1B4E) Hero Anchor */}
           <RoyalHero
             eyebrow="OPEN INVESTMENT EXPLORER · NO SIGN-IN REQUIRED"
-            title="Compare 195 curated investments side by side."
-            subtitle="From ₹1,000 liquid and equity mutual funds to ₹1 Lakh principal-protected structured notes, social-impact debt, specialised funds, and managed portfolios."
+            title="Every investment class explained and compared in plain English."
+            subtitle="No jargon or hidden minimums. Browse 195 mutual funds, ETFs, principal-protected debentures, social-impact debt, and HNI mandates side by side — investments ranging from ₹1,000 to ₹10 Cr+."
             className="py-9 md:py-11"
             actions={
               <>
