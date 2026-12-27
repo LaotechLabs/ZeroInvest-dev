@@ -442,12 +442,12 @@ export function MarketplaceExplorer({
                 <div>
                   <p className="font-heading text-base font-extrabold text-royal">
                     {activePlannerTier
-                      ? `Selecting for Tier ${activePlannerTier} · ${TIER_META[activePlannerTier].shortTitle}`
+                      ? `Selecting for ${TIER_META[activePlannerTier].name}`
                       : 'Customizing for My ZeroInvest Plan'}
                   </p>
                   <p className="text-xs text-ink-body sm:text-sm">
                     {activePlannerTier
-                      ? `Selecting for Tier ${activePlannerTier} — Save your preferred offerings and apply straight back to My ZeroInvest Plan.`
+                      ? `Selecting for ${TIER_META[activePlannerTier].shortTitle} (${TIER_META[activePlannerTier].tagline}) — Save your preferred offerings and apply straight back to My ZeroInvest Plan.`
                       : 'Save your preferred offerings, categories, or partners and apply straight back to My ZeroInvest Plan.'}
                   </p>
                 </div>
@@ -662,17 +662,17 @@ export function MarketplaceExplorer({
               </div>
             </div>
 
-            {/* Row 2: Suitability Tier Pills */}
+            {/* Row 2: Money's Job (Goal & Horizon) Pills */}
             <div className="mt-5 flex flex-wrap items-center gap-2">
               <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Suitability Tier:
+                Money&apos;s Job:
               </span>
               {(
                 [
-                  { value: 'ALL', label: 'All Tiers' },
-                  { value: 1, label: '1. The Vault' },
-                  { value: 2, label: '2. Steady Cruise' },
-                  { value: 3, label: '3. Growth Turbo' },
+                  { value: 'ALL', label: 'All Buckets' },
+                  { value: 1, label: 'The Vault (Protect Basics)' },
+                  { value: 2, label: 'Steady Cruise (Beat Inflation)' },
+                  { value: 3, label: 'Growth Turbo (Grow Surplus)' },
                 ] as const
               ).map((t) => {
                 const active = filters.tier === t.value;

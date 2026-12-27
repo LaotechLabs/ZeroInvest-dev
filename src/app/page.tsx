@@ -112,7 +112,7 @@ const OBJECTION_FAQS = [
   },
   {
     q: 'What happens if stock markets fall 30%?',
-    a: 'Your Basic Needs and near-term dates stay in Tier 1 (The Vault), shielded from equity drawdowns. Only bounded surplus enters Tier 3, and we show the −30% Year-1 stress impact upfront.',
+    a: 'Your Basic Needs and near-term dates stay in The Vault (Safety Base), shielded from equity drawdowns. Only bounded surplus enters Growth Turbo, and we show the −30% Year-1 stress impact upfront.',
   },
   {
     q: 'How is my personal financial data shared?',
@@ -258,13 +258,13 @@ export default function HomePage() {
                 Protect the base, compound the surplus
               </h3>
               <p className="mt-1.5 text-sm text-ink-body">
-                Ring-fence basic needs in Tier 1 first, pace inflation in Tier 2, and grow only extra capital in Tier 3.
+                Ring-fence basic needs in The Vault first, pace inflation in Steady Cruise, and grow only extra capital in Growth Turbo.
               </p>
             </DataCard>
           </div>
         </section>
 
-        {/* 4. INTERACTIVE 3-TIER ENGINE */}
+        {/* 4. INTERACTIVE 3-BUCKET ENGINE */}
         <section className="mx-auto mt-14 max-w-page px-4 sm:px-8" aria-labelledby="tiers-heading">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
@@ -272,10 +272,10 @@ export default function HomePage() {
                 id="tiers-heading"
                 className="font-heading text-3xl font-extrabold tracking-heading text-ink sm:text-4xl"
               >
-                One ladder across three tiers.
+                Every rupee gets one clear job.
               </h2>
               <p className="mt-1.5 text-sm text-ink-body">
-                Select a tier to inspect how vetted partner instruments fit inside it.
+                Click a lane to see what goes inside it and when you use it.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -334,7 +334,7 @@ export default function HomePage() {
                 href={`/marketplace?tier=${activeTier}`}
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-plum hover:underline"
               >
-                <span>Browse Tier {activeTier} Offerings</span>
+                <span>Browse {activeMeta.shortTitle} Offerings</span>
                 <ArrowRight className="h-4 w-4 stroke-[1.5]" />
               </Link>
             </div>

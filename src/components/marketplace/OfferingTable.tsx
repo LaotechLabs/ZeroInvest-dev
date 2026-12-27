@@ -168,7 +168,7 @@ export function OfferingTable({
               {renderSortButton('Offering & Partner', 'name')}
             </th>
             <th className="px-3 py-4">
-              {renderSortButton('Tier & Risk', 'tier')}
+              {renderSortButton("Money's Job & Risk", 'tier')}
             </th>
             <th className="px-3 py-4 text-right">
               {renderSortButton('Min Ticket', 'minTicket', true)}

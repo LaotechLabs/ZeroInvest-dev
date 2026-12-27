@@ -204,7 +204,7 @@ function AuthGateContent() {
             <ul className="mt-6 space-y-3 border-t border-hairline-dark pt-5 text-xs text-cream/80">
               <li className="flex items-center gap-2.5">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-positive-dark stroke-[1.5]" />
-                <span>Basic Needs safeguarded in Tier 1 (The Vault) first</span>
+                <span>Basic Needs safeguarded in The Vault (Safety Base) first</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-positive-dark stroke-[1.5]" />

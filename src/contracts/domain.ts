@@ -15,31 +15,35 @@ export const TIER_META: Record<
     name: string;
     shortTitle: string;
     tagline: string;
+    horizonLabel: string;
     targetMin: number;
     targetMax: number | null;
     planningReturn: number | null;
   }
 > = {
   1: {
-    name: '1. The Vault',
+    name: 'The Vault · Safety Base',
     shortTitle: 'The Vault',
-    tagline: 'Protect my foundation',
+    tagline: 'Protect essentials & 1–3 yr dates',
+    horizonLabel: '1–3 yrs · Lowest Risk',
     targetMin: 0.08,
     targetMax: 0.12,
     planningReturn: 0.08,
   },
   2: {
-    name: '2. Steady Cruise',
+    name: 'Steady Cruise · Inflation Beater',
     shortTitle: 'Steady Cruise',
-    tagline: 'Build stable wealth',
+    tagline: 'Outgrow rising costs (3–5 yrs)',
+    horizonLabel: '3–5 yrs · Near-Zero Risk',
     targetMin: 0.1,
     targetMax: 0.15,
     planningReturn: 0.12,
   },
   3: {
-    name: '3. Growth Turbo',
+    name: 'Growth Turbo · Surplus Engine',
     shortTitle: 'Growth Turbo',
-    tagline: 'Grow my surplus',
+    tagline: 'Multiply surplus (5+ yrs)',
+    horizonLabel: '5+ yrs · Surplus Only',
     targetMin: 0.2,
     targetMax: null,
     planningReturn: null,

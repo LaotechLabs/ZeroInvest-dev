@@ -108,7 +108,7 @@ export function TierInstrumentDrawer({
               </p>
               <p className="mt-1.5 text-sm text-ink-body">
                 {tierAllocation.tier === 3
-                  ? 'Your foundation is staying protected first! Turn on Conscious Tier 3 Acceleration or add a long-horizon wealth goal to activate Growth Turbo.'
+                  ? 'Your foundation is staying protected first! Turn on Conscious Growth Turbo Acceleration or add a long-horizon wealth goal to activate this lane.'
                   : 'Adjust your goals or investable capital to route funds into this tier.'}
               </p>
             </div>

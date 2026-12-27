@@ -668,7 +668,7 @@ export function PlannerWorkspace({
                           My Basic Needs Foundation is already secured
                         </span>
                         <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
-                          Household basics — food, housing/rent, living expenses & primary schooling. When unchecked, ZeroInvest automatically ring-fences a Tier 1 Vault reserve first.
+                          Household basics — food, housing/rent, living expenses & primary schooling. When unchecked, ZeroInvest automatically ring-fences a Safety Base reserve in The Vault first.
                         </p>
                       </div>
                     </label>
@@ -714,7 +714,7 @@ export function PlannerWorkspace({
                       />
                       <div>
                         <span className="text-sm font-semibold text-royal">
-                          Allow Conscious Tier 3 Acceleration (≥ 5 yr milestones)
+                          Allow Conscious Growth Turbo Acceleration (≥ 5 yr milestones)
                         </span>
                         <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
                           Lets a bounded slice step into Growth Turbo after Basic Needs are protected, aiming to reach far-off milestones faster.
@@ -725,7 +725,7 @@ export function PlannerWorkspace({
                     {profile.allowTier3Acceleration ? (
                       <div className="mt-3 border-t border-warning/20 pt-3">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-ink-body">Max Tier 3 Acceleration Cap</span>
+                          <span className="font-medium text-ink-body">Max Growth Turbo Acceleration Cap</span>
                           <span className="font-mono font-bold tabular-nums text-royal">
                             {Math.round(previewT3Cap * 100)}%
                           </span>
@@ -948,7 +948,7 @@ export function PlannerWorkspace({
                     <span>
                       <strong>Basic Needs Foundation Ring-Fenced:</strong>{' '}
                       <TabularInr amount={plan.basicNeedsReserveInr} className="font-bold" /> is
-                      protected inside Tier 1 (The Vault) before stepping upward.
+                      protected inside The Vault (Safety Base) before stepping upward.
                     </span>
                   </div>
                 </div>

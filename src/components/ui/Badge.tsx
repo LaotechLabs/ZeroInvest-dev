@@ -63,7 +63,7 @@ const RATIONALE_META: Record<
   BASIC_NEEDS_RESERVE: {
     label: 'Basic Needs Reserve',
     tone: 'positive',
-    tooltip: 'Ring-fenced in Tier 1 (The Vault) so everyday household needs stay protected first.',
+    tooltip: 'Ring-fenced in The Vault (Safety Base) so everyday household needs stay protected first.',
     Icon: Lock,
   },
 };
@@ -84,9 +84,9 @@ export function RationaleBadgePill({ badge }: { badge: RationaleBadge }) {
 
 export function TierBadge({ tier, onDark = false }: { tier: TierId; onDark?: boolean }) {
   const labels: Record<TierId, string> = {
-    1: 'Tier 1 · The Vault',
-    2: 'Tier 2 · Steady Cruise',
-    3: 'Tier 3 · Growth Turbo',
+    1: 'The Vault · Safety Base',
+    2: 'Steady Cruise · Inflation Beater',
+    3: 'Growth Turbo · Surplus Engine',
   };
   const tones: Record<TierId, BadgeTone> = {
     1: onDark ? 'dark' : 'positive',
