@@ -35,6 +35,7 @@ const ChatRequestSchema = z.object({
       bucket: z.string(),
     })
   ),
+  postPlanQueryCount: z.number().int().nonnegative().optional(),
   activePlan: z
     .object({
       basicNeedsReserveInr: z.number(),
@@ -253,6 +254,12 @@ export async function POST(req: NextRequest) {
     }
 
     const input = parsed.data;
+    if (input.activePlan && (input.postPlanQueryCount ?? 0) > 5) {
+      return NextResponse.json(
+        { error: 'Post-plan AI Planner chat limit (5 queries) reached for this plan.' },
+        { status: 429 }
+      );
+    }
     const apiKey = getOpenRouterApiKey();
 
     if (!apiKey) {

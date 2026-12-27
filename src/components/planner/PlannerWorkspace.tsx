@@ -143,6 +143,9 @@ export function PlannerWorkspace({
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatMode, setChatMode] = useState<'heuristic' | 'openrouter'>('heuristic');
+  const MAX_POST_PLAN_CHAT_QUERIES = 5;
+  const [postPlanQueriesUsed, setPostPlanQueriesUsed] = useState(0);
+  const postPlanQueriesRemaining = Math.max(0, MAX_POST_PLAN_CHAT_QUERIES - postPlanQueriesUsed);
 
   // Add Goal mini-form
   const [newGoalTitle, setNewGoalTitle] = useState('');
@@ -292,6 +295,7 @@ export function PlannerWorkspace({
             })),
             ...(plan
               ? {
+                  postPlanQueryCount: postPlanQueriesUsed + 1,
                   activePlan: {
                     basicNeedsReserveInr: plan.basicNeedsReserveInr,
                     tiers: plan.tiers.map((t) => ({
@@ -463,6 +467,10 @@ export function PlannerWorkspace({
   const handleSendChat = async (textOverride?: string) => {
     const trimmed = (textOverride ?? chatInput).trim();
     if (!trimmed || chatLoading) return;
+    if (activeView === 'plan' && plan) {
+      if (postPlanQueriesUsed >= MAX_POST_PLAN_CHAT_QUERIES) return;
+      setPostPlanQueriesUsed((prev) => prev + 1);
+    }
     if (!textOverride) setChatInput('');
     const nextHistory = [...chatMessages, { role: 'user' as const, content: trimmed }];
     setChatMessages(nextHistory);
@@ -1878,10 +1886,15 @@ export function PlannerWorkspace({
                       Chat with ZeroInvest AI anytime to adjust risk comfort, enable/disable growth boost, or understand any allocation.
                     </p>
                   </div>
-                  <Badge tone="plum">
-                    <MessageSquare className="mr-1 inline h-3 w-3 stroke-[1.5]" />
-                    {chatMode === 'openrouter' ? 'OpenRouter AI' : 'ZeroInvest AI Guide'}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={postPlanQueriesRemaining > 0 ? 'neutral' : 'warning'}>
+                      {postPlanQueriesRemaining} of {MAX_POST_PLAN_CHAT_QUERIES} queries left
+                    </Badge>
+                    <Badge tone="plum">
+                      <MessageSquare className="mr-1 inline h-3 w-3 stroke-[1.5]" />
+                      {chatMode === 'openrouter' ? 'OpenRouter AI' : 'ZeroInvest AI Guide'}
+                    </Badge>
+                  </div>
                 </div>
 
                 <div className="mt-4 max-h-72 space-y-3 overflow-y-auto rounded-2xl border border-hairline bg-soft p-4">
@@ -1929,50 +1942,61 @@ export function PlannerWorkspace({
                   ) : null}
                 </div>
 
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {[
-                    'Make my plan more conservative',
-                    'Allow higher long-term growth',
-                    'Why were these Tier 1 instruments picked?',
-                    'Swap instruments in Marketplace',
-                  ].map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      disabled={chatLoading}
-                      onClick={() => void handleSendChat(chip)}
-                      className="rounded-full border border-hairline-md bg-white px-3 py-1.5 text-xs font-medium text-plum hover:bg-plum/5 disabled:opacity-50"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void handleSendChat();
-                  }}
-                  className="mt-3 flex gap-2"
-                >
-                  <input
-                    type="text"
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Ask for a plan change or explanation..."
-                    aria-label="Ask AI Planner to modify or explain plan"
-                    className="flex-1 rounded-xl border border-hairline-md bg-white px-4 py-2.5 text-sm text-ink focus:border-plum focus:outline-none"
-                  />
-                  <PillButton
-                    type="submit"
-                    variant="secondary"
-                    size="md"
-                    disabled={chatLoading || !chatInput.trim()}
-                    leftIcon={<Send className="h-3.5 w-3.5 stroke-[1.5]" />}
+                {postPlanQueriesRemaining <= 0 ? (
+                  <div
+                    data-testid="post-plan-chat-limit-notice"
+                    className="mt-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-xs text-warning"
                   >
-                    Send
-                  </PillButton>
-                </form>
+                    You have used all {MAX_POST_PLAN_CHAT_QUERIES} AI Planner queries for this plan. You can still customize instruments in the Marketplace or book a 1-on-1 advisor call from your report.
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {[
+                        'Make my plan more conservative',
+                        'Allow higher long-term growth',
+                        'Why were these Tier 1 instruments picked?',
+                        'Swap instruments in Marketplace',
+                      ].map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          disabled={chatLoading}
+                          onClick={() => void handleSendChat(chip)}
+                          className="rounded-full border border-hairline-md bg-white px-3 py-1.5 text-xs font-medium text-plum hover:bg-plum/5 disabled:opacity-50"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleSendChat();
+                      }}
+                      className="mt-3 flex gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        placeholder="Ask for a plan change or explanation..."
+                        aria-label="Ask AI Planner to modify or explain plan"
+                        className="flex-1 rounded-xl border border-hairline-md bg-white px-4 py-2.5 text-sm text-ink focus:border-plum focus:outline-none"
+                      />
+                      <PillButton
+                        type="submit"
+                        variant="secondary"
+                        size="md"
+                        disabled={chatLoading || !chatInput.trim()}
+                        leftIcon={<Send className="h-3.5 w-3.5 stroke-[1.5]" />}
+                      >
+                        Send
+                      </PillButton>
+                    </form>
+                  </>
+                )}
               </DataCard>
 
               {/* Action Bar */}
