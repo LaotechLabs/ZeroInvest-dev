@@ -156,6 +156,6 @@ Open `http://localhost:3000`.
 - **Investment Philosophy & Spec:** [ZeroInvest_Philosophy.md](./ZeroInvest_Philosophy.md)
 - **Data Pipeline & Weekly Sync:** [DataPipeline.md](./DataPipeline.md)
 - **Offerings Reference Deck:** [ZeroInvest_Offerings_Pitch_Deck.pdf](https://drive.google.com/file/d/1Tnw5ik0s1oI6qi_K2gpDpt5v-sLS_mnQ/view?usp=drivesdk)
-- **Design System & Brand Identity (v2.0):** [divyam96/zeroinvest-design](https://github.com/divyam96/zeroinvest-design)
+- **Design System & Brand Identity (v2.0):** [divyam96/zeroinvest-design](https://github.com/divyam96/zeroinvest-design) (derived from a custom project in [SuperDesign](https://superdesign.dev/))
 
 *Disclaimer: Investing involves risk. Past performance does not guarantee future results.*
