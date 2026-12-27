@@ -101,7 +101,10 @@ function buildHeuristicReply(input: ChatRequest): {
   if (activePlan) {
     if (suggestedModification) {
       return {
-        reply: `Got it! I can update your plan accordingly (${suggestedModification.label}). Click the button below to apply this change and recompute your 3-tier allocation.`,
+        reply:
+          `Got it! I can update your plan right away (${suggestedModification.label}). ` +
+          `That way your money mix matches what feels most comfortable for you—whether that means keeping more cash in safe, easy-to-access savings or aiming for higher long-term growth. ` +
+          `Click the button below to apply this change and refresh your plan.`,
         mode: 'heuristic',
         readyToBuild: true,
         suggestedModification,
@@ -109,8 +112,8 @@ function buildHeuristicReply(input: ChatRequest): {
     }
     return {
       reply:
-        `Your current plan protects ₹${Math.round(activePlan.basicNeedsReserveInr).toLocaleString('en-IN')} in The Vault across ${activePlan.tiers.filter((t) => t.allocatedInr > 0).length} active tiers. ` +
-        `Ask me to make it more conservative, enable a long-term growth boost, explain any tier, or swap instruments.`,
+        `Your current plan keeps ₹${Math.round(activePlan.basicNeedsReserveInr).toLocaleString('en-IN')} set aside in your Safety Cushion (so everyday bills and emergencies are protected) and spreads the rest across ${activePlan.tiers.filter((t) => t.allocatedInr > 0).length} active buckets based on when you need the money. ` +
+        `Feel free to ask me why any specific investment was picked, what a lock-in period means, or tell me if you want your plan to feel safer or aim for higher long-term growth.`,
       mode: 'heuristic',
       readyToBuild: true,
     };
@@ -124,15 +127,15 @@ function buildHeuristicReply(input: ChatRequest): {
     const bufferNote =
       monthsCovered !== null
         ? monthsCovered >= 6
-          ? `Your safe savings cover roughly ${monthsCovered} months of household expenses, so your emergency cushion looks solid.`
-          : `Your safe savings cover about ${monthsCovered} months of household expenses, so I will keep an extra safety cushion in The Vault before taking growth risk.`
+          ? `Your existing safe savings cover roughly ${monthsCovered} months of household expenses, which means your emergency cushion is in great shape and your new investments don't have to sit idle.`
+          : `Your existing safe savings currently cover about ${monthsCovered} months of household expenses. To keep you safe from surprises, I will set aside a little extra emergency cushion first before putting money into longer-term growth.`
         : `I see ₹${Math.round(profile.investableCapitalInr).toLocaleString('en-IN')} ready to invest across ${goals.length} goal${goals.length === 1 ? '' : 's'}.`;
 
     return {
       reply:
-        `${bufferNote} Before I build your 3-tier roadmap, tell me two quick things: ` +
-        `1) Do you have any dependents or big one-time expenses coming up in the next 12 months? ` +
-        `2) Do you prefer steady monthly cash-flow or letting returns compound quietly for tax efficiency?`,
+        `${bufferNote} Before I put your roadmap together, could you share two quick things in your own words? ` +
+        `1) Do you have family members depending on your income, or any big one-time expenses coming up in the next 12 months (like a wedding, home deposit, or school fees) that you'll need cash on hand for? ` +
+        `2) Do you prefer receiving regular monthly payouts, or letting your returns stay invested and grow quietly over time?`,
       mode: 'heuristic',
       readyToBuild: false,
     };
@@ -141,7 +144,8 @@ function buildHeuristicReply(input: ChatRequest): {
   if (userTurns.length === 1) {
     return {
       reply:
-        `Thanks for sharing that! One last check: are you comfortable with tax-efficient market-linked instruments (where eligible) over traditional FDs, or is there anything else I should factor in before generating your plan?`,
+        `Thanks for sharing that—it really helps me tailor your safety cushion and timelines so you're never forced to sell an investment early. ` +
+        `One last question: instead of keeping everything in traditional bank fixed deposits (where interest is taxed every year), are you open to simple, safety-first options that grow steadily and defer tax until you withdraw? If there's anything else on your mind, let me know!`,
       mode: 'heuristic',
       readyToBuild: true,
     };
@@ -149,7 +153,8 @@ function buildHeuristicReply(input: ChatRequest): {
 
   return {
     reply:
-      `Everything is clear and factored in — your safety buffer, ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}, and personal preferences are locked. Click "Build My ZeroInvest Plan" below whenever you're ready!`,
+      `Everything makes complete sense—I've factored in your emergency cushion, your ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}, and your personal comfort preferences. ` +
+      `Click "Build My ZeroInvest Plan" below whenever you're ready, and I'll lay out your step-by-step roadmap in plain English.`,
     mode: 'heuristic',
     readyToBuild: true,
   };
@@ -186,13 +191,14 @@ export async function POST(req: NextRequest) {
 
     try {
       const systemPrompt = input.activePlan
-        ? 'You are ZeroInvest’s warm, jargon-free AI Planner assistant. ' +
-          'The user has already generated their 3-tier financial plan and is asking questions or requesting modifications. ' +
-          'Explain tier logic clearly, mention live NAV/MLD dip signals if relevant, remember MLDs are unavailable to NRIs, and keep replies concise (under 90 words) and jargon-free.'
-        : 'You are ZeroInvest’s warm, jargon-free AI Planner assistant. ' +
-          'The user has shared their basic finances and life goals. ' +
-          'Ask 1-2 short, plain-English clarifying questions (e.g. dependents, next-12-month liquidity needs, steady income vs compounding preference) ' +
-          'to complete their suitability assessment. Keep replies under 75 words, warm, and free of financial jargon.';
+        ? 'You are ZeroInvest’s warm, patient AI financial guide speaking to someone who is brand new to investing. ' +
+          'The user has already generated their investment plan and is asking questions or requesting changes. ' +
+          'Never use unexplained finance jargon or acronyms (if you mention something like an MLD, lock-in, or NAV, briefly explain what it means in everyday words). ' +
+          'Elaborate clearly (around 80-130 words) so the user understands *why* each bucket or change works for their life goals. Remember that market-linked debentures (MLDs) are unavailable to NRIs.'
+        : 'You are ZeroInvest’s warm, patient AI financial guide speaking to someone who is brand new to investing. ' +
+          'The user has shared their basic savings and life goals. ' +
+          'Explain briefly what you noticed about their safety cushion and ask 1-2 clear, everyday-English questions (such as family dependents, cash needed in the next 12 months, or whether they prefer monthly payouts vs letting savings grow quietly). ' +
+          'Avoid financial jargon and elaborate warmly (around 80-120 words) so a complete beginner feels confident.';
 
       const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',

@@ -357,14 +357,14 @@ export function PlannerWorkspace({
           ? Math.round((profile.existingSafeReservesInr / monthlyExpensesInr) * 10) / 10
           : null;
       const fallbackReply = plan
-        ? `Your plan currently allocates across ${plan.tiers.filter((t) => t.allocatedInr > 0).length} tiers with ₹${Math.round(plan.basicNeedsReserveInr).toLocaleString('en-IN')} protected in The Vault. Let me know if you want to shift risk comfort, toggle growth boost, or swap instruments.`
+        ? `Your plan currently keeps ₹${Math.round(plan.basicNeedsReserveInr).toLocaleString('en-IN')} protected in your Safety Cushion and divides the rest across ${plan.tiers.filter((t) => t.allocatedInr > 0).length} buckets based on when you need the money. Ask me to explain any part in simple words, or tell me if you want your plan to feel safer or aim for higher long-term growth.`
         : userCount === 0
           ? `${
               months !== null
-                ? `Your safe savings cover roughly ${months} months of household expenses.`
+                ? `Your existing safe savings cover roughly ${months} months of household expenses, which helps us decide how much emergency cash to keep on hand.`
                 : `I see ₹${Math.round(profile.investableCapitalInr).toLocaleString('en-IN')} ready to invest across ${goals.length} goal${goals.length === 1 ? '' : 's'}.`
-            } Before I build your plan, do you have any dependents or big one-time expenses coming up in the next 12 months, and do you prefer steady monthly cash-flow or quiet tax-efficient growth?`
-          : `Thanks for sharing that — I have factored your response into your safety cushion and ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}. Click "Build My ZeroInvest Plan" below whenever you are ready!`;
+            } Before I build your plan, could you tell me if anyone depends on your income, whether you need cash for any big expenses in the next 12 months, and if you prefer regular monthly payouts or letting your savings grow quietly over time?`
+          : `Thanks for sharing that—I have factored your comfort level into your safety cushion and ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}. Click "Build My ZeroInvest Plan" below whenever you are ready, and I will explain every step in plain English!`;
       setChatMode('heuristic');
       setChatMessages([...history, { role: 'assistant', content: fallbackReply }]);
     },
