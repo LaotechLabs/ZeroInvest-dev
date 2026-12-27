@@ -19,6 +19,7 @@ import {
   MANDATORY_RISK_DISCLAIMER,
   Offering,
 } from '@/contracts/domain';
+import { PriceHistoryChart } from './PriceHistoryChart';
 import {
   Badge,
   formatLockin,
@@ -175,6 +176,9 @@ export function OfferingDetailModal({
             </p>
           </div>
         </div>
+
+        {/* Interactive NAV / MLD Underlying Graph */}
+        <PriceHistoryChart offering={offering} />
 
         {/* Historical Returns Strip */}
         {hasHistorical ? (
