@@ -50,6 +50,7 @@ import {
   DisclaimerFooter,
   formatReturnRange,
   Header,
+  INSTRUMENT_FRIENDLY_META,
   PillButton,
   RoyalHero,
   SignedReturn,
@@ -1450,7 +1451,101 @@ export function PlannerWorkspace({
                 </div>
               ) : null}
 
-              {plan.preferenceWarnings && plan.preferenceWarnings.length > 0 ? (
+              {prefCount > 0 ? (
+                <div
+                  data-testid="preference-application-summary"
+                  className="rounded-callout border border-plum/25 bg-soft px-6 py-4 text-xs text-ink-body sm:text-sm"
+                >
+                  <p className="font-heading text-sm font-extrabold text-royal">
+                    How your {prefCount} Marketplace{' '}
+                    {prefCount === 1 ? 'preference was' : 'preferences were'} handled in this plan:
+                  </p>
+                  <ul className="mt-2.5 space-y-2">
+                    {preferences.preferredOfferingIds.map((id) => {
+                      const off = offerings.find((o) => o.id === id);
+                      const label = off?.name ?? id;
+                      const matchedTier = plan.tiers.find((t) =>
+                        t.instruments.some((i) => i.offeringId === id)
+                      );
+                      const matchedInst = matchedTier?.instruments.find(
+                        (i) => i.offeringId === id
+                      );
+                      if (matchedTier && matchedInst) {
+                        return (
+                          <li key={`off-${id}`} className="flex flex-wrap items-center gap-2">
+                            <Badge tone="positive">Applied</Badge>
+                            <span>
+                              <strong>{label}</strong> — Included in{' '}
+                              <strong>{TIER_META[matchedTier.tier].shortTitle}</strong> with{' '}
+                              <TabularInr amount={matchedInst.allocatedInr} className="font-semibold text-royal" />.
+                            </span>
+                          </li>
+                        );
+                      }
+                      const warning = plan.preferenceWarnings?.find((w) => w.includes(label));
+                      return (
+                        <li key={`off-${id}`} className="flex flex-wrap items-center gap-2">
+                          <Badge tone="warning">Incompatible</Badge>
+                          <span>
+                            {warning ??
+                              `"${label}" could not be included because its Tier ${off?.tier ?? ''} budget was ₹0 or filled by higher-priority picks.`}
+                          </span>
+                        </li>
+                      );
+                    })}
+
+                    {preferences.preferredInstrumentTypes.map((type) => {
+                      const matchingTiers = plan.tiers.filter((t) =>
+                        t.instruments.some(
+                          (i) =>
+                            offerings.find((o) => o.id === i.offeringId)?.instrumentType === type
+                        )
+                      );
+                      const friendly = INSTRUMENT_FRIENDLY_META[type]?.label ?? type;
+                      return matchingTiers.length > 0 ? (
+                        <li key={`type-${type}`} className="flex flex-wrap items-center gap-2">
+                          <Badge tone="positive">Applied</Badge>
+                          <span>
+                            <strong>{friendly}</strong> category — Used in{' '}
+                            {matchingTiers.map((t) => TIER_META[t.tier].shortTitle).join(', ')}.
+                          </span>
+                        </li>
+                      ) : (
+                        <li key={`type-${type}`} className="flex flex-wrap items-center gap-2">
+                          <Badge tone="warning">Incompatible</Badge>
+                          <span>
+                            <strong>{friendly}</strong> category — No eligible offerings matched your current ticket size, lock-in, or residency rules.
+                          </span>
+                        </li>
+                      );
+                    })}
+
+                    {preferences.preferredPartners.map((partner) => {
+                      const matchingTiers = plan.tiers.filter((t) =>
+                        t.instruments.some(
+                          (i) => offerings.find((o) => o.id === i.offeringId)?.partner === partner
+                        )
+                      );
+                      return matchingTiers.length > 0 ? (
+                        <li key={`partner-${partner}`} className="flex flex-wrap items-center gap-2">
+                          <Badge tone="positive">Applied</Badge>
+                          <span>
+                            <strong>{partner}</strong> — Included in{' '}
+                            {matchingTiers.map((t) => TIER_META[t.tier].shortTitle).join(', ')}.
+                          </span>
+                        </li>
+                      ) : (
+                        <li key={`partner-${partner}`} className="flex flex-wrap items-center gap-2">
+                          <Badge tone="warning">Incompatible</Badge>
+                          <span>
+                            <strong>{partner}</strong> — No offerings from this partner fit your current tier budgets or lock-in horizons.
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ) : plan.preferenceWarnings && plan.preferenceWarnings.length > 0 ? (
                 <div className="rounded-callout border border-warning/30 bg-warning/10 px-6 py-4 text-xs text-warning sm:text-sm">
                   <p className="font-semibold">
                     Your saved preferences are incompatible with your planning needs:
