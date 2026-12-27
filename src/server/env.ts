@@ -23,6 +23,16 @@ export function hasLiveSupabaseConfig(): boolean {
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
+export function isOpenRouterDevMode(): boolean {
+  if (process.env.ZEROINVEST_DEV_MODE === 'true' || process.env.DISABLE_OPENROUTER === 'true') {
+    return true;
+  }
+  if (process.env.OPENROUTER_FORCE_LIVE === 'true') {
+    return false;
+  }
+  return process.env.NODE_ENV === 'development';
+}
+
 export function getOpenRouterApiKey(): string | undefined {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key || key.startsWith('sk-or-v1-your-')) return undefined;

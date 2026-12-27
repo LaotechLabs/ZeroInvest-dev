@@ -26,6 +26,7 @@ export interface OpenRouterEnhanceOptions {
   model?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  devMode?: boolean;
 }
 
 export interface OpenRouterEnhanceResult {

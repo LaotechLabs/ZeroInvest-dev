@@ -308,12 +308,25 @@ describe('Module M1: ZeroInvest Financial & AI Engine', () => {
       { referenceYear: 2026 }
     );
 
-    // 1. Missing/placeholder API key -> immediate fallback
+    // 1. Missing/placeholder API key -> immediate Philosophy Heuristic fallback
     const noKeyRes = await enhancePlanWithOpenRouter(basePlan, SEED_OFFERINGS, undefined, {
       apiKey: 'sk-or-v1-your-openrouter-key',
     });
     expect(noKeyRes.aiFallbackUsed).toBe(true);
-    expect(noKeyRes.plan).toEqual(basePlan);
+    expect(noKeyRes.plan.tiers.some((t) => t.instruments.some((i) => i.rationale.includes('[')))).toBe(true);
+
+    // 1b. Dev mode -> NEVER calls OpenRouter fetch, applies ZeroInvest Philosophy Heuristic cleanly
+    const neverCalledFetch = vi.fn();
+    const devRes = await enhancePlanWithOpenRouter(basePlan, SEED_OFFERINGS, undefined, {
+      devMode: true,
+      apiKey: 'sk-or-v1-live-test-key',
+      fetchImpl: neverCalledFetch as unknown as typeof fetch,
+    });
+    expect(neverCalledFetch).not.toHaveBeenCalled();
+    expect(devRes.aiFallbackUsed).toBe(false);
+    expect(devRes.fallbackReason).toContain('Philosophy Heuristic');
+    const devTotal = devRes.plan.tiers.reduce((s, t) => s + t.allocatedInr, 0);
+    expect(devTotal).toBe(500_000);
 
     // 2. Valid mocked OpenRouter response
     const mockFetchOk = vi.fn().mockResolvedValue({
@@ -357,5 +370,62 @@ describe('Module M1: ZeroInvest Financial & AI Engine', () => {
     });
     expect(failRes.aiFallbackUsed).toBe(true);
     expect(failRes.fallbackReason).toContain('Network timeout');
+  });
+
+  it('applies ZeroInvest Philosophy Heuristic (Habit #3 staggered liquidity & Habit #4 12% Tier 2 crisis seatbelt)', async () => {
+    const plan = computeDeterministicPlan(
+      {
+        investableCapitalInr: 1_500_000,
+        existingSafeReservesInr: 0,
+        basicNeedsSecured: false,
+        monthlyInvestableInr: 30_000,
+        riskComfort: 'BALANCED',
+        isNri: false,
+        isAccredited: false,
+        allowTier3Acceleration: false,
+      },
+      [
+        {
+          id: 'g-edu',
+          title: 'College Fund',
+          category: 'EDUCATION',
+          bucket: 'BUCKET_A_MILESTONE',
+          costTodayInr: 1_200_000,
+          targetYear: 2031,
+        },
+        {
+          id: 'g-travel',
+          title: 'Family Trip',
+          category: 'TRAVEL',
+          bucket: 'BUCKET_B_LIFESTYLE',
+          costTodayInr: 400_000,
+          targetYear: 2030,
+        },
+      ],
+      SEED_OFFERINGS,
+      undefined,
+      0.06,
+      { referenceYear: 2026 }
+    );
+
+    const result = await enhancePlanWithOpenRouter(plan, SEED_OFFERINGS, undefined, {
+      devMode: true,
+    });
+
+    const t1 = result.plan.tiers.find((t) => t.tier === 1)!;
+    const t2 = result.plan.tiers.find((t) => t.tier === 2)!;
+
+    // Tier 1 should preserve exact sum and include Philosophy coaching tags
+    expect(t1.instruments.reduce((s, i) => s + i.allocatedInr, 0)).toBe(t1.allocatedInr);
+    expect(t1.instruments.some((i) => i.rationale.includes('Rule #1'))).toBe(true);
+
+    // Tier 2 should include 12% crisis seatbelt (COMMODITIES) when >= ₹1L
+    if (t2.allocatedInr >= 100_000) {
+      expect(t2.instruments.reduce((s, i) => s + i.allocatedInr, 0)).toBe(t2.allocatedInr);
+      const t2Types = t2.instruments.map(
+        (i) => SEED_OFFERINGS.find((o) => o.id === i.offeringId)?.instrumentType
+      );
+      expect(t2Types).toContain('COMMODITIES');
+    }
   });
 });

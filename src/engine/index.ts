@@ -757,7 +757,209 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
 };
 
 // ============================================================================
-// CONTRACT C3: OPENROUTER AI ENHANCEMENT WITH STRICT ZOD + FALLBACK
+// ZEROINVEST PHILOSOPHY HEURISTIC (DEV-MODE SUBSTITUTE FOR OPENROUTER)
+// ============================================================================
+
+function buildPhilosophyHeuristicRationale(
+  offering: Offering,
+  tier: TierId,
+  badges: RationaleBadge[],
+  roleTag: string
+): string {
+  const base = buildFriendlyRationale(offering, tier, badges);
+  return `${roleTag} ${base}`;
+}
+
+/**
+ * Deterministic ZeroInvest Philosophy Heuristic substituting OpenRouter in dev mode.
+ * Applies:
+ * - Habit #3 (Stagger Maturities): pairs a liquid/short anchor with a PP-MLD in Tier 1 when >= ₹2L
+ * - Section 9 Crisis Seatbelt: blends a 10%–15% precious-metals hedge in Tier 2 when eligible
+ * - Rule #1 & Rule #3: enriches rationales with ZeroInvest Philosophy coaching & seed-recovery framing
+ */
+export function enhancePlanWithPhilosophyHeuristic(
+  deterministicPlan: ZeroInvestPlan,
+  eligibleOfferings: Offering[],
+  preferences?: UserPreferences
+): ZeroInvestPlan {
+  const offeringMap = new Map(eligibleOfferings.map((o) => [o.id, o]));
+  const profile = deterministicPlan.profile;
+
+  const enhancedTiers: TierAllocation[] = deterministicPlan.tiers.map((tierAlloc) => {
+    if (tierAlloc.allocatedInr <= 0 || tierAlloc.instruments.length === 0) {
+      return tierAlloc;
+    }
+
+    // Tier 1: Habit #3 — Stagger Maturities (ensure liquid/short anchor alongside locked PP-MLD when >= ₹2L)
+    if (tierAlloc.tier === 1 && tierAlloc.allocatedInr >= 200_000) {
+      const currentOfferings = tierAlloc.instruments
+        .map((i) => offeringMap.get(i.offeringId))
+        .filter((o): o is Offering => Boolean(o));
+      const hasLiquidAnchor = currentOfferings.some((o) => o.lockinMonths <= 3);
+      const hasLockedMld = currentOfferings.some((o) => o.isMldPreferred && o.lockinMonths > 3);
+
+      if (hasLockedMld && !hasLiquidAnchor) {
+        const liquidCandidate = eligibleOfferings
+          .filter(
+            (o) =>
+              o.isActive &&
+              o.tier === 1 &&
+              o.currency === 'INR' &&
+              o.lockinMonths <= 3 &&
+              getEffectiveMinTicket(o, profile) <= Math.round(tierAlloc.allocatedInr * 0.35)
+          )
+          .sort((a, b) => {
+            if (a.isSocialImpact !== b.isSocialImpact) return a.isSocialImpact ? -1 : 1;
+            return b.expectedReturnMin - a.expectedReturnMin;
+          })[0];
+
+        if (liquidCandidate) {
+          const primaryInst = tierAlloc.instruments[0];
+          const primaryOff = offeringMap.get(primaryInst.offeringId);
+          const primaryMin = primaryOff ? getEffectiveMinTicket(primaryOff, profile) : 100_000;
+          const liquidTarget = Math.max(
+            getEffectiveMinTicket(liquidCandidate, profile),
+            Math.round(tierAlloc.allocatedInr * 0.25)
+          );
+
+          if (tierAlloc.allocatedInr - liquidTarget >= primaryMin) {
+            const primaryNewAmt = tierAlloc.allocatedInr - liquidTarget;
+            const pref = isPreferredByUser(liquidCandidate, preferences);
+            const liquidBadges: RationaleBadge[] = [
+              ...(liquidCandidate.isSocialImpact ? (['SOCIAL_IMPACT_PRIORITY'] as const) : []),
+              ...(pref.exact || pref.soft ? (['USER_PREFERENCE'] as const) : []),
+            ];
+            return {
+              ...tierAlloc,
+              instruments: [
+                {
+                  ...primaryInst,
+                  allocatedInr: primaryNewAmt,
+                  rationale: buildPhilosophyHeuristicRationale(
+                    primaryOff ?? liquidCandidate,
+                    1,
+                    primaryInst.badges,
+                    '[Rule #1 · Guard the Root]'
+                  ),
+                },
+                {
+                  offeringId: liquidCandidate.id,
+                  allocatedInr: liquidTarget,
+                  selectionMode: pref.exact || pref.soft ? 'USER_PREFERENCE' : 'RULE_BASED',
+                  badges: liquidBadges,
+                  rationale: buildPhilosophyHeuristicRationale(
+                    liquidCandidate,
+                    1,
+                    liquidBadges,
+                    '[Habit #3 · Staggered Liquidity Sleeve]'
+                  ),
+                },
+              ],
+            };
+          }
+        }
+      }
+    }
+
+    // Tier 2: Section 9 Crisis Seatbelt — blend 12% precious-metals hedge if eligible & not already present
+    if (tierAlloc.tier === 2 && tierAlloc.allocatedInr >= 100_000) {
+      const currentOfferings = tierAlloc.instruments
+        .map((i) => offeringMap.get(i.offeringId))
+        .filter((o): o is Offering => Boolean(o));
+      const hasCommodityHedge = currentOfferings.some((o) => o.instrumentType === 'COMMODITIES');
+
+      if (!hasCommodityHedge) {
+        const hedgeTarget = Math.round(tierAlloc.allocatedInr * 0.12);
+        const hedgeCandidate = eligibleOfferings
+          .filter(
+            (o) =>
+              o.isActive &&
+              o.tier === 2 &&
+              o.instrumentType === 'COMMODITIES' &&
+              o.currency === 'INR' &&
+              getEffectiveMinTicket(o, profile) <= hedgeTarget
+          )
+          .sort((a, b) => a.minTicket - b.minTicket)[0];
+
+        if (hedgeCandidate && tierAlloc.instruments.length < 3) {
+          const primaryInst = tierAlloc.instruments[0];
+          const primaryOff = offeringMap.get(primaryInst.offeringId);
+          const primaryMin = primaryOff ? getEffectiveMinTicket(primaryOff, profile) : 5_000;
+
+          if (primaryInst.allocatedInr - hedgeTarget >= primaryMin) {
+            const pref = isPreferredByUser(hedgeCandidate, preferences);
+            const hedgeBadges: RationaleBadge[] = pref.exact || pref.soft ? ['USER_PREFERENCE'] : [];
+            const updatedExisting = tierAlloc.instruments.map((inst, idx) => {
+              const off = offeringMap.get(inst.offeringId);
+              const nextAmt = idx === 0 ? inst.allocatedInr - hedgeTarget : inst.allocatedInr;
+              return {
+                ...inst,
+                allocatedInr: nextAmt,
+                rationale: off
+                  ? buildPhilosophyHeuristicRationale(
+                      off,
+                      2,
+                      inst.badges,
+                      '[Rule #2 · Outgrow Inflation]'
+                    )
+                  : inst.rationale,
+              };
+            });
+
+            return {
+              ...tierAlloc,
+              instruments: [
+                ...updatedExisting,
+                {
+                  offeringId: hedgeCandidate.id,
+                  allocatedInr: hedgeTarget,
+                  selectionMode: pref.exact || pref.soft ? 'USER_PREFERENCE' : 'RULE_BASED',
+                  badges: hedgeBadges,
+                  rationale: buildPhilosophyHeuristicRationale(
+                    hedgeCandidate,
+                    2,
+                    hedgeBadges,
+                    '[Habit #4 · 12% Crisis Seatbelt]'
+                  ),
+                },
+              ],
+            };
+          }
+        }
+      }
+    }
+
+    // Enrich existing Tier instruments with Philosophy Role Tags
+    return {
+      ...tierAlloc,
+      instruments: tierAlloc.instruments.map((inst) => {
+        const off = offeringMap.get(inst.offeringId);
+        if (!off) return inst;
+        const roleTag =
+          tierAlloc.tier === 1
+            ? '[Rule #1 · Guard the Root]'
+            : tierAlloc.tier === 2
+            ? '[Rule #2 · Outgrow Inflation]'
+            : '[Rule #3 · Surplus & Seed Recovery]';
+        return {
+          ...inst,
+          rationale: inst.rationale.startsWith('[')
+            ? inst.rationale
+            : buildPhilosophyHeuristicRationale(off, tierAlloc.tier, inst.badges, roleTag),
+        };
+      }),
+    };
+  });
+
+  return {
+    ...deterministicPlan,
+    tiers: enhancedTiers,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+// ============================================================================
+// CONTRACT C3: OPENROUTER AI ENHANCEMENT WITH DEV-MODE PHILOSOPHY HEURISTIC
 // ============================================================================
 
 const OpenRouterSelectionSchema = z.object({
@@ -785,18 +987,47 @@ function isPlaceholderApiKey(key?: string): boolean {
   );
 }
 
+function isDevModeActive(options?: OpenRouterEnhanceOptions): boolean {
+  if (options?.devMode !== undefined) return options.devMode;
+  if (process.env.ZEROINVEST_DEV_MODE === 'true' || process.env.DISABLE_OPENROUTER === 'true') {
+    return true;
+  }
+  if (process.env.OPENROUTER_FORCE_LIVE === 'true') {
+    return false;
+  }
+  return process.env.NODE_ENV === 'development';
+}
+
 export const enhancePlanWithOpenRouter: EnhancePlanWithOpenRouterFn = async (
   deterministicPlan,
   eligibleOfferings,
   preferences,
   options?: OpenRouterEnhanceOptions
 ): Promise<OpenRouterEnhanceResult> => {
+  if (isDevModeActive(options)) {
+    const heuristicPlan = enhancePlanWithPhilosophyHeuristic(
+      deterministicPlan,
+      eligibleOfferings,
+      preferences
+    );
+    return {
+      plan: heuristicPlan,
+      aiFallbackUsed: false,
+      fallbackReason: 'ZEROINVEST_DEV_MODE (ZeroInvest Philosophy Heuristic)',
+    };
+  }
+
   const apiKey = options?.apiKey ?? process.env.OPENROUTER_API_KEY;
   if (isPlaceholderApiKey(apiKey)) {
+    const heuristicPlan = enhancePlanWithPhilosophyHeuristic(
+      deterministicPlan,
+      eligibleOfferings,
+      preferences
+    );
     return {
-      plan: deterministicPlan,
+      plan: heuristicPlan,
       aiFallbackUsed: true,
-      fallbackReason: 'OPENROUTER_API_KEY not configured',
+      fallbackReason: 'OPENROUTER_API_KEY not configured (Philosophy Heuristic applied)',
     };
   }
 

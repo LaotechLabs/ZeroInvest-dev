@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ComputePlanRequestSchema } from '@/contracts/api';
 import { computeDeterministicPlan, enhancePlanWithOpenRouter } from '@/engine';
-import { getOpenRouterApiKey, getOpenRouterModel } from '@/server/env';
+import {
+  getOpenRouterApiKey,
+  getOpenRouterModel,
+  isOpenRouterDevMode,
+} from '@/server/env';
 import {
   handleRouteError,
   repoGetPreferences,
@@ -58,6 +62,7 @@ export async function POST(req: NextRequest) {
         {
           apiKey: getOpenRouterApiKey(),
           model: getOpenRouterModel(),
+          devMode: isOpenRouterDevMode(),
         }
       );
       finalPlan = enhanced.plan;
