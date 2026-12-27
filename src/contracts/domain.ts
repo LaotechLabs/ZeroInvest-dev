@@ -222,6 +222,9 @@ export const RoadmapEventSchema = z.object({
   title: z.string().min(1),
   summary: z.string().min(1),
   estimatedValueInr: z.number().nonnegative().optional(),
+  valueLabel: z.string().optional(),
+  projectedPortfolioValueInr: z.number().nonnegative().optional(),
+  actionNote: z.string().optional(),
 });
 export type RoadmapEvent = z.infer<typeof RoadmapEventSchema>;
 

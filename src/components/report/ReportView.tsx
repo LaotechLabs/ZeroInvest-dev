@@ -368,22 +368,57 @@ export function ReportView({
       {/* Section 3: Projected Roadmap */}
       <DataCard variant="elevated">
         <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
-          03 · PROJECTED MATURITY & SEED-RECOVERY ROADMAP
+          03 · YOUR YEAR-BY-YEAR MONEY ROADMAP
         </p>
         <h2 className="mt-1 font-heading text-2xl font-extrabold text-royal">
-          Milestones on autopilot
+          What happens each year — and what to do
         </h2>
-        <div className="mt-5 grid gap-4 md:grid-cols-3">
+        <p className="mt-1 text-sm text-ink-body">
+          Each milestone separates the specific event amount (such as a single goal payout or maturing MLD) from your projected total portfolio value in that year.
+        </p>
+        <div className="mt-5 space-y-3.5">
           {plan.roadmapEvents.map((ev, idx) => (
-            <div key={`${ev.year}-${idx}`} className="rounded-2xl border border-hairline bg-soft p-4">
-              <div className="flex items-center justify-between gap-2">
+            <div
+              key={`${ev.year}-${idx}`}
+              className="flex flex-col gap-3 rounded-2xl border border-hairline bg-soft p-4 sm:flex-row sm:items-start"
+            >
+              <div className="flex shrink-0 items-center gap-2 sm:w-24 sm:flex-col sm:items-start">
                 <span className="rounded-full bg-royal px-3 py-0.5 font-mono text-xs font-bold text-cream">
                   {ev.year}
                 </span>
-                <Badge tone="plum">{ev.type.replace('_', ' ')}</Badge>
+                <Badge tone={ev.type === 'GOAL_FUNDED' || ev.type === 'RECOVER_SEED' ? 'positive' : 'plum'}>
+                  {ev.type === 'REVIEW'
+                    ? 'Annual Check-In'
+                    : ev.type === 'MATURITY'
+                      ? 'Maturity & Rollover'
+                      : ev.type === 'HARVEST_SURPLUS'
+                        ? 'Surplus Harvest'
+                        : ev.type === 'RECOVER_SEED'
+                          ? 'Seed Recovery'
+                          : 'Goal Payout Ready'}
+                </Badge>
               </div>
-              <p className="mt-2.5 font-heading text-sm font-extrabold text-ink">{ev.title}</p>
-              <p className="mt-1 text-xs leading-relaxed text-ink-body">{ev.summary}</p>
+              <div className="flex-1">
+                <p className="font-heading text-sm font-extrabold text-ink">{ev.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-body">{ev.summary}</p>
+                {ev.actionNote ? (
+                  <p className="mt-2 rounded-xl border border-hairline bg-white px-3 py-1.5 text-xs text-ink-body">
+                    <strong className="text-royal">What to do:</strong> {ev.actionNote}
+                  </p>
+                ) : null}
+                <div className="mt-2.5 flex flex-wrap gap-3 text-xs">
+                  {ev.estimatedValueInr !== undefined ? (
+                    <span className="rounded-lg border border-hairline bg-white px-2.5 py-1 font-mono font-semibold text-royal">
+                      {ev.valueLabel ?? 'Milestone Amount'}: <TabularInr amount={ev.estimatedValueInr} />
+                    </span>
+                  ) : null}
+                  {ev.projectedPortfolioValueInr !== undefined ? (
+                    <span className="rounded-lg border border-positive/25 bg-positive/5 px-2.5 py-1 font-mono font-semibold text-positive-bold">
+                      Projected Total Portfolio ({ev.year}): <TabularInr amount={ev.projectedPortfolioValueInr} />
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
           ))}
         </div>

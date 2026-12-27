@@ -1625,39 +1625,99 @@ export function PlannerWorkspace({
                 </div>
               </DataCard>
 
-              {/* Step 5: Interactive Projected Maturity & Rebalancing Roadmap */}
-              <DataCard variant="elevated">
+              {/* Step 5: Chronological Monitoring & Rebalancing Roadmap */}
+              <DataCard variant="elevated" data-testid="planner-roadmap-section">
                 <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
-                  STEP 5 · PROJECTED MONITORING & REBALANCING ROADMAP
+                  STEP 5 · YOUR YEAR-BY-YEAR MONEY ROADMAP
                 </p>
                 <h2 className="mt-1 font-heading text-2xl font-extrabold text-royal">
-                  When to review, harvest surplus, and recover your seed
+                  What happens each year — and what you should do
                 </h2>
-                <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {plan.roadmapEvents.map((ev, idx) => (
-                    <div
-                      key={`${ev.year}-${ev.type}-${idx}`}
-                      className="rounded-callout border border-hairline bg-soft p-5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-royal px-3 py-1 font-mono text-xs font-bold tabular-nums text-cream">
-                          {ev.year}
-                        </span>
-                        <Badge tone={ev.type === 'RECOVER_SEED' || ev.type === 'GOAL_FUNDED' ? 'positive' : 'plum'}>
-                          {ev.type.replace('_', ' ')}
-                        </Badge>
+                <p className="mt-1.5 text-sm text-ink-body">
+                  Each milestone below separates the <strong>specific amount for that event</strong> (such as a single goal payout or maturing MLD) from your <strong>projected total portfolio value</strong> in that year, so you always see how your overall wealth grows.
+                </p>
+
+                <div className="mt-6 space-y-4">
+                  {plan.roadmapEvents.map((ev, idx) => {
+                    const typeLabels: Record<string, string> = {
+                      REVIEW: 'Annual Check-In',
+                      MATURITY: 'Maturity & Rollover',
+                      HARVEST_SURPLUS: 'Surplus Harvest',
+                      RECOVER_SEED: 'Seed Recovery',
+                      GOAL_FUNDED: 'Goal Payout Ready',
+                    };
+                    const defaultValueLabels: Record<string, string> = {
+                      REVIEW: 'Inflation-Adjusted Safety Floor',
+                      MATURITY: 'Maturing Proceeds',
+                      HARVEST_SURPLUS: 'Estimated Surplus to Sweep',
+                      RECOVER_SEED: 'Projected Growth Slice Value',
+                      GOAL_FUNDED: 'Target Payout for This Goal',
+                    };
+                    const metricLabel = ev.valueLabel ?? defaultValueLabels[ev.type] ?? 'Milestone Amount';
+
+                    return (
+                      <div
+                        key={`${ev.year}-${ev.type}-${idx}`}
+                        className="relative flex flex-col gap-4 rounded-callout border border-hairline bg-soft p-5 sm:flex-row sm:items-start"
+                      >
+                        {/* Left Year Column */}
+                        <div className="flex shrink-0 items-center gap-3 sm:w-24 sm:flex-col sm:items-start sm:gap-2">
+                          <span className="rounded-full bg-royal px-3.5 py-1 font-mono text-xs font-bold tabular-nums text-cream">
+                            {ev.year}
+                          </span>
+                          <Badge
+                            tone={
+                              ev.type === 'RECOVER_SEED' || ev.type === 'GOAL_FUNDED'
+                                ? 'positive'
+                                : 'plum'
+                            }
+                          >
+                            {typeLabels[ev.type] ?? ev.type.replace('_', ' ')}
+                          </Badge>
+                        </div>
+
+                        {/* Right Details Column */}
+                        <div className="flex-1">
+                          <h3 className="font-heading text-base font-extrabold text-ink">
+                            {ev.title}
+                          </h3>
+                          <p className="mt-1.5 text-sm leading-relaxed text-ink-body">
+                            {ev.summary}
+                          </p>
+
+                          {ev.actionNote ? (
+                            <p className="mt-2.5 rounded-xl border border-hairline bg-white px-3.5 py-2 text-xs leading-relaxed text-ink-body">
+                              <strong className="text-royal">What to do:</strong> {ev.actionNote}
+                            </p>
+                          ) : null}
+
+                          <div className="mt-3.5 flex flex-wrap gap-3">
+                            {ev.estimatedValueInr !== undefined ? (
+                              <div className="rounded-xl border border-hairline-md bg-white px-3.5 py-2">
+                                <p className="text-[11px] font-medium text-ink-muted">
+                                  {metricLabel}
+                                </p>
+                                <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-royal">
+                                  <TabularInr amount={ev.estimatedValueInr} />
+                                </p>
+                              </div>
+                            ) : null}
+
+                            {ev.projectedPortfolioValueInr !== undefined ? (
+                              <div className="rounded-xl border border-positive/25 bg-positive/5 px-3.5 py-2">
+                                <p className="text-[11px] font-medium text-ink-muted">
+                                  Projected Total Portfolio ({ev.year})
+                                </p>
+                                <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-positive-bold">
+                                  <TabularInr amount={ev.projectedPortfolioValueInr} />
+                                </p>
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
                       </div>
-                      <h3 className="mt-3 font-heading text-base font-extrabold text-ink">
-                        {ev.title}
-                      </h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-ink-body">{ev.summary}</p>
-                      {ev.estimatedValueInr ? (
-                        <p className="mt-3 font-mono text-xs font-semibold tabular-nums text-royal">
-                          Est. Checkpoint Value: <TabularInr amount={ev.estimatedValueInr} />
-                        </p>
-                      ) : null}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </DataCard>
 

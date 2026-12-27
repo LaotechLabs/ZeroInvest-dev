@@ -325,19 +325,33 @@ export function ZeroInvestPdfDocument({
 
         {/* Projected Monitoring & Rebalancing Roadmap */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>3. Projected Maturity & Rebalancing Roadmap</Text>
+          <Text style={styles.sectionTitle}>3. Year-by-Year Money Roadmap</Text>
           {plan.roadmapEvents.slice(0, 8).map((ev, idx) => (
             <View key={`${ev.year}-${ev.type}-${idx}`} style={styles.tableRow}>
               <Text style={[styles.mono, { width: 42, fontFamily: 'Courier-Bold' }]}>{ev.year}</Text>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={{ fontFamily: 'Helvetica-Bold', fontSize: 8.5 }}>
-                  {ev.title} ({ev.type})
+                  {ev.title}
                 </Text>
                 <Text style={{ color: '#6E5D8A', fontSize: 7.5, marginTop: 1 }}>{ev.summary}</Text>
+                {ev.actionNote ? (
+                  <Text style={{ color: '#2D1B4E', fontSize: 7.5, marginTop: 2 }}>
+                    What to do: {ev.actionNote}
+                  </Text>
+                ) : null}
               </View>
-              <Text style={[styles.mono, { width: 80, textAlign: 'right' }]}>
-                {ev.estimatedValueInr ? formatPdfInr(ev.estimatedValueInr) : '-'}
-              </Text>
+              <View style={{ width: 125, alignItems: 'flex-end' }}>
+                {ev.estimatedValueInr !== undefined ? (
+                  <Text style={[styles.mono, { fontSize: 7.5, textAlign: 'right' }]}>
+                    {ev.valueLabel ?? 'Milestone'}: {formatPdfInr(ev.estimatedValueInr)}
+                  </Text>
+                ) : null}
+                {ev.projectedPortfolioValueInr !== undefined ? (
+                  <Text style={[styles.mono, { fontSize: 7.5, color: '#1F7A4D', textAlign: 'right', marginTop: 1 }]}>
+                    Est. Portfolio: {formatPdfInr(ev.projectedPortfolioValueInr)}
+                  </Text>
+                ) : null}
+              </View>
             </View>
           ))}
         </View>
