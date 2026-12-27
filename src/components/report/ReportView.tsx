@@ -228,6 +228,8 @@ export function ReportView({
                 <strong className="text-ink-dark">NRI / Global Indian Route:</strong> Based on
                 your residency status, <strong className="text-ink-dark">GIFT City and USD-denominated sleeves</strong>{' '}
                 are unlocked alongside domestic INR allocations (subject to FEMA/NRE/NRO documentation).
+                Market-Linked Debentures (MLDs) are automatically excluded because they are
+                unavailable to NRIs irrespective of NRE or NRO status.
               </p>
             ) : null}
           </div>

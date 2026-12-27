@@ -237,7 +237,9 @@ export function ZeroInvestPdfDocument({
             {plan.profile.isNri ? (
               <Text style={{ fontSize: 9, lineHeight: 1.4, color: '#3F3457', marginBottom: 4 }}>
                 NRI / Global Indian Route: Unlocks GIFT City and USD-denominated sleeves alongside
-                domestic INR allocations, subject to FEMA/NRE/NRO documentation.
+                domestic INR allocations, subject to FEMA/NRE/NRO documentation. Market-Linked
+                Debentures (MLDs) are automatically excluded because they are unavailable to NRIs
+                irrespective of NRE or NRO status.
               </Text>
             ) : null}
           </View>

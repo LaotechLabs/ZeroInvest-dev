@@ -443,4 +443,46 @@ describe('Module M1: ZeroInvest Financial & AI Engine', () => {
       expect(t2Types).toContain('COMMODITIES');
     }
   });
+
+  it('excludes all MLDs (PP_MLD and SINGLE_STOCK_MLD) for NRIs irrespective of NRE/NRO status', () => {
+    const plan = computeDeterministicPlan(
+      {
+        investableCapitalInr: 2_500_000,
+        existingSafeReservesInr: 500_000,
+        basicNeedsSecured: true,
+        monthlyInvestableInr: 40_000,
+        riskComfort: 'BALANCED',
+        isNri: true,
+        isAccredited: false,
+        allowTier3Acceleration: true,
+        tier3AccelerationCapPct: 0.25,
+      },
+      [
+        {
+          id: 'g-edu',
+          title: 'University Fund',
+          category: 'EDUCATION',
+          bucket: 'BUCKET_A_MILESTONE',
+          costTodayInr: 1_500_000,
+          targetYear: 2030,
+        },
+      ],
+      SEED_OFFERINGS,
+      {
+        preferredOfferingIds: ['abans-mld-series-175'],
+        preferredInstrumentTypes: ['PP_MLD'],
+        preferredPartners: [],
+      },
+      0.06,
+      { referenceYear: 2026 }
+    );
+
+    const allSelectedTypes = plan.tiers
+      .flatMap((t) => t.instruments)
+      .map((i) => SEED_OFFERINGS.find((o) => o.id === i.offeringId)?.instrumentType);
+
+    expect(allSelectedTypes).not.toContain('PP_MLD');
+    expect(allSelectedTypes).not.toContain('SINGLE_STOCK_MLD');
+    expect(plan.preferenceWarnings?.some((w) => w.includes('unavailable to NRIs'))).toBe(true);
+  });
 });

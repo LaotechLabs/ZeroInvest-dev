@@ -530,7 +530,14 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
       const minHorizonYears = getMinHorizonYearsForTier(found.tier);
       const effMin = getEffectiveMinTicket(found, profile);
 
-      if (found.currency === 'USD' && !profile.isNri) {
+      if (
+        profile.isNri &&
+        (found.instrumentType === 'PP_MLD' || found.instrumentType === 'SINGLE_STOCK_MLD')
+      ) {
+        preferenceWarnings.push(
+          `"${found.name}" is a Market-Linked Debenture (MLD), which is unavailable to NRIs irrespective of NRE or NRO status.`
+        );
+      } else if (found.currency === 'USD' && !profile.isNri) {
         preferenceWarnings.push(
           `"${found.name}" is a USD sleeve typically designed for NRI/LRS investors — toggle NRI status if you want it prioritized.`
         );
@@ -564,6 +571,10 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     const minHorizonYears = getMinHorizonYearsForTier(tier);
     const tierOfferings = offerings.filter((o) => {
       if (!o.isActive || o.tier !== tier) return false;
+      // MLDs are unavailable to NRIs irrespective of NRE or NRO status
+      if (profile.isNri && (o.instrumentType === 'PP_MLD' || o.instrumentType === 'SINGLE_STOCK_MLD')) {
+        return false;
+      }
       const explicitlyPreferred = preferences?.preferredOfferingIds.includes(o.id) ?? false;
       if (o.currency === 'USD' && !profile.isNri && !explicitlyPreferred) return false;
       if (o.currency === 'USD' && !profile.isNri) return false;
@@ -582,6 +593,10 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
                 o.isActive &&
                 o.tier === tier &&
                 o.currency === 'INR' &&
+                !(
+                  profile.isNri &&
+                  (o.instrumentType === 'PP_MLD' || o.instrumentType === 'SINGLE_STOCK_MLD')
+                ) &&
                 getEffectiveMinTicket(o, profile) <= amount
             )
             .sort((a, b) => a.lockinMonths - b.lockinMonths);
@@ -1007,10 +1022,16 @@ export const enhancePlanWithOpenRouter: EnhancePlanWithOpenRouterFn = async (
   preferences,
   options?: OpenRouterEnhanceOptions
 ): Promise<OpenRouterEnhanceResult> => {
+  const filteredOfferings = deterministicPlan.profile.isNri
+    ? eligibleOfferings.filter(
+        (o) => o.instrumentType !== 'PP_MLD' && o.instrumentType !== 'SINGLE_STOCK_MLD'
+      )
+    : eligibleOfferings;
+
   if (isDevModeActive(options)) {
     const heuristicPlan = enhancePlanWithPhilosophyHeuristic(
       deterministicPlan,
-      eligibleOfferings,
+      filteredOfferings,
       preferences
     );
     return {
@@ -1024,7 +1045,7 @@ export const enhancePlanWithOpenRouter: EnhancePlanWithOpenRouterFn = async (
   if (isPlaceholderApiKey(apiKey)) {
     const heuristicPlan = enhancePlanWithPhilosophyHeuristic(
       deterministicPlan,
-      eligibleOfferings,
+      filteredOfferings,
       preferences
     );
     return {
@@ -1038,8 +1059,8 @@ export const enhancePlanWithOpenRouter: EnhancePlanWithOpenRouterFn = async (
   const model = options?.model ?? process.env.OPENROUTER_MODEL ?? 'google/gemini-2.5-flash';
   const timeoutMs = options?.timeoutMs ?? 4500;
 
-  const offeringMap = new Map(eligibleOfferings.map((o) => [o.id, o]));
-  const compactCatalog = eligibleOfferings.slice(0, 60).map((o) => ({
+  const offeringMap = new Map(filteredOfferings.map((o) => [o.id, o]));
+  const compactCatalog = filteredOfferings.slice(0, 60).map((o) => ({
     id: o.id,
     name: o.name,
     partner: o.partner,
