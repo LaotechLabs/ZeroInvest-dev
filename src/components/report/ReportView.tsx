@@ -109,7 +109,17 @@ export function ReportView({
         subtitle={
           <p>
             {ownerEmail ? `Prepared for ${ownerEmail} · ` : ''}
-            Secure your foundation first, then move upwards with minimal intervention.
+            Last updated{' '}
+            <span className="font-mono text-cream">
+              {new Date(plan.updatedAt).toLocaleString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+              })}
+            </span>{' '}
+            · Secure your foundation first, then move upwards with minimal intervention.
           </p>
         }
         className="py-10 md:py-12"

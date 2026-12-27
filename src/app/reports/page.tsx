@@ -2,7 +2,18 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Clock, FileText, Globe, Loader2, Lock, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Globe,
+  Loader2,
+  Lock,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import {
   AuthUserSession,
   Offering,
@@ -27,6 +38,8 @@ export default function ReportsOwnerPage() {
   const [savedReports, setSavedReports] = useState<SavedReportEntry[]>([]);
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [confirmDeleteEntry, setConfirmDeleteEntry] = useState<SavedReportEntry | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [offerings, setOfferings] = useState<Offering[]>([]);
   const [representatives, setRepresentatives] = useState<Representative[]>([]);
   const [defaultCalIdUrl, setDefaultCalIdUrl] = useState('https://cal.id/divyam/discovery-call');
@@ -118,10 +131,15 @@ export default function ReportsOwnerPage() {
     }
 
     const updatedShare = payload.share;
+    const modifiedAt = new Date().toISOString();
     setSavedReports((prev) =>
       prev.map((entry) =>
         entry.share.reportId === updatedShare.reportId
-          ? { ...entry, share: updatedShare }
+          ? {
+              ...entry,
+              plan: { ...entry.plan, updatedAt: modifiedAt },
+              share: updatedShare,
+            }
           : entry
       )
     );
@@ -136,6 +154,38 @@ export default function ReportsOwnerPage() {
           ? 'Public read-only link enabled.'
           : 'Sharing permissions updated.'
       );
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteEntry) return;
+    const targetId = confirmDeleteEntry.plan.id;
+    setDeletingId(targetId);
+    setShareFeedback(null);
+    try {
+      const res = await fetch(`/api/reports/${encodeURIComponent(targetId)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      const payload = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) {
+        throw new Error(payload.message ?? `Could not delete report (${res.status}).`);
+      }
+
+      setSavedReports((prev) => {
+        const next = prev.filter((entry) => entry.plan.id !== targetId);
+        if (selectedReportId === targetId) {
+          setSelectedReportId(next[0]?.plan.id ?? null);
+        }
+        return next;
+      });
+      setConfirmDeleteEntry(null);
+      setShareFeedback('Report deleted permanently. Anyone opening its old link will see that it no longer exists.');
+    } catch (err) {
+      setConfirmDeleteEntry(null);
+      setLoadError(err instanceof Error ? err.message : 'Unable to delete report right now.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -287,10 +337,12 @@ export default function ReportsOwnerPage() {
             <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
               {savedReports.map((entry, idx) => {
                 const isSelected = entry.plan.id === plan.id;
-                const dateLabel = new Date(entry.plan.updatedAt).toLocaleDateString('en-IN', {
+                const dateTimeLabel = new Date(entry.plan.updatedAt).toLocaleString('en-IN', {
                   day: 'numeric',
                   month: 'short',
                   year: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
                 });
                 const modeLabel =
                   entry.share.accessMode === 'PUBLIC'
@@ -308,50 +360,136 @@ export default function ReportsOwnerPage() {
                   );
 
                 return (
-                  <button
+                  <div
                     key={entry.plan.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedReportId(entry.plan.id);
-                      setShareFeedback(null);
-                    }}
-                    className={`flex min-w-[230px] shrink-0 flex-col items-start rounded-2xl border px-4 py-3 text-left transition ${
+                    className={`flex min-w-[260px] shrink-0 flex-col justify-between rounded-2xl border px-4 py-3 text-left transition ${
                       isSelected
                         ? 'border-plum bg-white shadow-zen-light ring-2 ring-plum/15'
                         : 'border-hairline bg-white/75 hover:border-plum/50 hover:bg-white'
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-ink-muted">
-                        {idx === 0 ? 'Latest · ' : ''}
-                        {dateLabel}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedReportId(entry.plan.id);
+                        setShareFeedback(null);
+                      }}
+                      className="flex w-full flex-col items-start text-left"
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-ink-muted">
+                          {idx === 0 ? 'Latest · ' : ''}
+                          {dateTimeLabel}
+                        </span>
+                        <Badge
+                          tone={
+                            entry.share.accessMode === 'PUBLIC'
+                              ? 'warning'
+                              : entry.share.accessMode === 'RESTRICTED'
+                              ? 'positive'
+                              : 'plum'
+                          }
+                          icon={modeIcon}
+                        >
+                          {modeLabel}
+                        </Badge>
+                      </div>
+                      <p className="mt-1.5 font-mono text-sm font-bold tabular-nums text-royal">
+                        <TabularInr amount={entry.plan.profile.investableCapitalInr} />
+                      </p>
+                    </button>
+
+                    <div className="mt-2 flex items-center justify-between gap-2 border-t border-hairline/70 pt-2">
+                      <span className="text-[11px] text-ink-muted">
+                        {entry.plan.goals.length}{' '}
+                        {entry.plan.goals.length === 1 ? 'goal' : 'goals'} ·{' '}
+                        {entry.plan.profile.riskComfort.toLowerCase()}
                       </span>
-                      <Badge
-                        tone={
-                          entry.share.accessMode === 'PUBLIC'
-                            ? 'warning'
-                            : entry.share.accessMode === 'RESTRICTED'
-                            ? 'positive'
-                            : 'plum'
-                        }
-                        icon={modeIcon}
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteEntry(entry)}
+                        disabled={deletingId === entry.plan.id}
+                        aria-label={`Delete report from ${dateTimeLabel}`}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-ink-muted transition hover:bg-negative/10 hover:text-negative disabled:opacity-50"
                       >
-                        {modeLabel}
-                      </Badge>
+                        <Trash2 className="h-3 w-3 stroke-[1.5]" />
+                        <span>Delete</span>
+                      </button>
                     </div>
-                    <p className="mt-1.5 font-mono text-sm font-bold tabular-nums text-royal">
-                      <TabularInr amount={entry.plan.profile.investableCapitalInr} />
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">
-                      {entry.plan.goals.length} {entry.plan.goals.length === 1 ? 'goal' : 'goals'} ·{' '}
-                      {entry.plan.profile.riskComfort.toLowerCase()}
-                    </p>
-                  </button>
+                  </div>
                 );
               })}
             </div>
           </DataCard>
         </section>
+
+        {/* Confirm Delete Modal */}
+        {confirmDeleteEntry ? (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-royal/65 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-report-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !deletingId) setConfirmDeleteEntry(null);
+            }}
+          >
+            <div className="w-full max-w-md rounded-hero border border-hairline bg-canvas p-6 shadow-zen">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-negative/10 text-negative">
+                  <AlertTriangle className="h-5 w-5 stroke-[1.5]" />
+                </div>
+                <div>
+                  <h2 id="delete-report-title" className="font-heading text-lg font-extrabold text-royal">
+                    Delete this report permanently?
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-body">
+                    This will permanently remove your report from{' '}
+                    <strong className="text-ink">
+                      {new Date(confirmDeleteEntry.plan.updatedAt).toLocaleString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </strong>
+                    . Anyone who opens its shared link later will be told that the report no longer exists.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setConfirmDeleteEntry(null)}
+                  className="rounded-full border border-hairline-md bg-white px-4 py-2 text-xs font-semibold text-royal transition hover:bg-soft disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => void handleConfirmDelete()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-negative px-5 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                >
+                  {deletingId ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin stroke-[1.5]" />
+                      <span>Deleting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="h-3.5 w-3.5 stroke-[1.5]" />
+                      <span>Yes, Delete Report</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <ReportView
           plan={plan}

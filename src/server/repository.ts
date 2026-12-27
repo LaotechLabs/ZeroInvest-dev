@@ -769,21 +769,33 @@ export async function repoUpdateReportShareAsync(
   );
   const newlyAddedEmails = nextEmails.filter((e) => !previousEmails.has(e));
 
+  const now = new Date().toISOString();
   share.accessMode = update.accessMode;
   share.allowedEmails = nextEmails;
   share.ownerEmail = owner.email;
 
+  const existingPlan = store.plansById.get(share.reportId);
+  if (existingPlan) {
+    existingPlan.updatedAt = now;
+  }
+
   if (supabase && isUuid(share.reportId)) {
     try {
-      await supabase
-        .from('report_shares')
-        .update({
-          access_mode: share.accessMode,
-          allowed_emails: share.allowedEmails,
-          owner_email: owner.email,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('report_id', share.reportId);
+      await Promise.all([
+        supabase
+          .from('report_shares')
+          .update({
+            access_mode: share.accessMode,
+            allowed_emails: share.allowedEmails,
+            owner_email: owner.email,
+            updated_at: now,
+          })
+          .eq('report_id', share.reportId),
+        supabase
+          .from('plans')
+          .update({ updated_at: now })
+          .eq('id', share.reportId),
+      ]);
     } catch {
       // Non-fatal: in-memory copy already updated
     }
@@ -798,6 +810,103 @@ export async function repoUpdateReportShareAsync(
     },
     newlyAddedEmails,
   };
+}
+
+export async function repoDeleteReportAsync(
+  reportKey: string,
+  owner: AuthUserSession
+): Promise<{ deletedReportId: string }> {
+  const store = getServerStore();
+  let share =
+    store.sharesByReportId.get(reportKey) ?? store.sharesBySlug.get(reportKey) ?? null;
+
+  const supabase = getSupabaseAdminClient();
+  if (supabase && !share) {
+    try {
+      const query = supabase
+        .from('report_shares')
+        .select('report_id, owner_user_id, owner_email, share_slug, access_mode, allowed_emails');
+      const { data: shareRow } = isUuid(reportKey)
+        ? await query.eq('report_id', reportKey).maybeSingle()
+        : await query.eq('share_slug', reportKey).maybeSingle();
+      if (shareRow) {
+        share = mapSupabaseShareRow(shareRow as Record<string, unknown>);
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  const reportId = share?.reportId ?? (store.plansById.has(reportKey) ? reportKey : null);
+  const ownerUserId = share?.ownerUserId ?? store.plansById.get(reportKey)?.userId ?? null;
+
+  if (!reportId || !ownerUserId) {
+    throw new PlatformError({
+      code: 'NOT_FOUND',
+      message: 'This report no longer exists.',
+      status: 404,
+    });
+  }
+
+  if (ownerUserId !== owner.id) {
+    throw new PlatformError({
+      code: 'FORBIDDEN',
+      message: 'Only the report owner can delete this report.',
+      status: 403,
+    });
+  }
+
+  // Delete from Supabase first (report_shares cascades on delete of plans)
+  if (supabase && isUuid(reportId)) {
+    const { error } = await supabase
+      .from('plans')
+      .delete()
+      .eq('id', reportId)
+      .eq('user_id', owner.id);
+    if (error) {
+      throw new PlatformError({
+        code: 'INTERNAL_ERROR',
+        message: 'Could not delete report from database. Please try again.',
+        status: 500,
+      });
+    }
+
+    // Ensure the newest remaining plan (if any) is marked as current
+    const { data: latestRemaining } = await supabase
+      .from('plans')
+      .select('id')
+      .eq('user_id', owner.id)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (latestRemaining?.id) {
+      await supabase
+        .from('plans')
+        .update({ is_current: true })
+        .eq('id', latestRemaining.id);
+    }
+  }
+
+  // Remove from in-memory store
+  store.plansById.delete(reportId);
+  if (share) {
+    store.sharesByReportId.delete(share.reportId);
+    store.sharesBySlug.delete(share.shareSlug);
+  }
+  const currentInMem = store.plansByUser.get(owner.id);
+  if (currentInMem?.id === reportId) {
+    const remaining = Array.from(store.plansById.values())
+      .filter((p) => p.userId === owner.id)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (remaining[0]) {
+      store.plansByUser.set(owner.id, remaining[0]);
+    } else {
+      store.plansByUser.delete(owner.id);
+    }
+  }
+
+  return { deletedReportId: reportId };
 }
 
 export function repoSavePlan(
