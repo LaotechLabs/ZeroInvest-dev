@@ -24,7 +24,7 @@ export interface MarketplaceFilters {
   ticketPreset: TicketPreset;
   risk: 'ALL' | RiskLevel;
   lockinPreset: LockinPreset;
-  instrumentType: 'ALL' | InstrumentType;
+  instrumentTypes: InstrumentType[]; // empty array = ALL categories
   partner: string; // 'ALL' or exact partner name
   socialImpactOnly: boolean;
   currency: 'ALL' | 'INR' | 'USD';
@@ -36,7 +36,7 @@ export const DEFAULT_MARKETPLACE_FILTERS: MarketplaceFilters = {
   ticketPreset: 'ALL',
   risk: 'ALL',
   lockinPreset: 'ANY',
-  instrumentType: 'ALL',
+  instrumentTypes: [],
   partner: 'ALL',
   socialImpactOnly: false,
   currency: 'ALL',
@@ -161,7 +161,10 @@ export function applyMarketplaceFilters(
     if (!matchesTicketPreset(o, filters.ticketPreset)) return false;
     if (filters.risk !== 'ALL' && o.riskLevel !== filters.risk) return false;
     if (!matchesLockinPreset(o, filters.lockinPreset)) return false;
-    if (filters.instrumentType !== 'ALL' && o.instrumentType !== filters.instrumentType) {
+    if (
+      filters.instrumentTypes.length > 0 &&
+      !filters.instrumentTypes.includes(o.instrumentType)
+    ) {
       return false;
     }
     if (filters.partner !== 'ALL' && o.partner !== filters.partner) return false;
@@ -192,7 +195,7 @@ export function countActiveFilters(filters: MarketplaceFilters): number {
   if (filters.ticketPreset !== 'ALL') count += 1;
   if (filters.risk !== 'ALL') count += 1;
   if (filters.lockinPreset !== 'ANY') count += 1;
-  if (filters.instrumentType !== 'ALL') count += 1;
+  if (filters.instrumentTypes.length > 0) count += 1;
   if (filters.partner !== 'ALL') count += 1;
   if (filters.socialImpactOnly) count += 1;
   if (filters.currency !== 'ALL') count += 1;
@@ -213,14 +216,20 @@ export function explainZeroMatchFilters(filters: MarketplaceFilters): string {
     (filters.ticketPreset === 'UNDER_1L' ||
       filters.ticketPreset === 'UP_TO_1L' ||
       filters.ticketPreset === 'UP_TO_10L') &&
-    (filters.instrumentType === 'EQUITY_PMS_AIF' ||
-      filters.instrumentType === 'DEBT_PMS_AIF' ||
-      filters.instrumentType === 'PERFORMING_CREDIT' ||
-      filters.instrumentType === 'SOCIAL_IMPACT_DEBT')
+    filters.instrumentTypes.length > 0 &&
+    filters.instrumentTypes.every(
+      (t) =>
+        t === 'EQUITY_PMS_AIF' ||
+        t === 'DEBT_PMS_AIF' ||
+        t === 'PERFORMING_CREDIT' ||
+        t === 'SOCIAL_IMPACT_DEBT'
+    )
   ) {
-    const typeLabel = INSTRUMENT_FRIENDLY_META[filters.instrumentType].label;
+    const typeLabels = filters.instrumentTypes
+      .map((t) => INSTRUMENT_FRIENDLY_META[t].label)
+      .join(', ');
     reasons.push(
-      `${typeLabel} strategies require SEBI statutory minimums of ₹50 Lakh (PMS) to ₹1 Crore (AIF), which is above your selected ticket ceiling.`
+      `${typeLabels} strategies require SEBI statutory minimums of ₹50 Lakh (PMS) to ₹1 Crore (AIF), which is above your selected ticket ceiling.`
     );
   }
 
@@ -256,8 +265,11 @@ export function explainZeroMatchFilters(filters: MarketplaceFilters): string {
       const label = LOCKIN_PRESET_OPTIONS.find((l) => l.value === filters.lockinPreset)?.label;
       if (label) activeParts.push(`Horizon (${label})`);
     }
-    if (filters.instrumentType !== 'ALL') {
-      activeParts.push(`Instrument (${INSTRUMENT_FRIENDLY_META[filters.instrumentType].label})`);
+    if (filters.instrumentTypes.length > 0) {
+      const labels = filters.instrumentTypes
+        .map((t) => INSTRUMENT_FRIENDLY_META[t].label)
+        .join(', ');
+      activeParts.push(`Instrument (${labels})`);
     }
     if (filters.socialImpactOnly) {
       activeParts.push('Social Impact Priority');

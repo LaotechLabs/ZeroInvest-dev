@@ -7,6 +7,8 @@ import clsx from 'clsx';
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
+  ChevronDown,
   Compass,
   FilterX,
   GitCompareArrows,
@@ -138,8 +140,31 @@ export function MarketplaceExplorer({
   const [inspectedOffering, setInspectedOffering] = useState<Offering | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [isCompareOpen, setIsCompareOpen] = useState<boolean>(false);
+  const [instrumentMenuOpen, setInstrumentMenuOpen] = useState<boolean>(false);
+  const instrumentMenuRef = useRef<HTMLDivElement | null>(null);
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!instrumentMenuOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (
+        instrumentMenuRef.current &&
+        !instrumentMenuRef.current.contains(e.target as Node)
+      ) {
+        setInstrumentMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInstrumentMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [instrumentMenuOpen]);
 
   const clearUndoTimer = useCallback(() => {
     if (undoTimerRef.current) {
@@ -700,7 +725,7 @@ export function MarketplaceExplorer({
                 })}
               </div>
 
-              <div className="w-full shrink-0 lg:w-72">
+              <div ref={instrumentMenuRef} className="relative w-full shrink-0 lg:w-80">
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="filter-instrument-type"
@@ -708,40 +733,156 @@ export function MarketplaceExplorer({
                   >
                     Instrument Type
                   </label>
-                  {filters.instrumentType !== 'ALL' ? (
+                  {filters.instrumentTypes.length > 0 ? (
                     <button
                       type="button"
                       onClick={() =>
-                        handleTogglePreferCategory(filters.instrumentType as InstrumentType)
+                        setFilters((prev) => ({ ...prev, instrumentTypes: [] }))
                       }
                       className="text-[11px] font-semibold text-plum hover:underline"
                     >
-                      {preferences.preferredInstrumentTypes.includes(
-                        filters.instrumentType as InstrumentType
-                      )
-                        ? '★ Preferred'
-                        : '+ Prefer Type'}
+                      Clear ({filters.instrumentTypes.length})
                     </button>
                   ) : null}
                 </div>
-                <select
+
+                <button
                   id="filter-instrument-type"
-                  value={filters.instrumentType}
-                  onChange={(e) =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      instrumentType: e.target.value as 'ALL' | InstrumentType,
-                    }))
-                  }
-                  className="mt-1 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={instrumentMenuOpen}
+                  onClick={() => setInstrumentMenuOpen((open) => !open)}
+                  className="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-hairline-md bg-white px-3.5 py-2 text-left text-xs font-medium text-ink transition hover:border-plum focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/20"
                 >
-                  <option value="ALL">All 11 Instrument Categories</option>
-                  {ALL_INSTRUMENT_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {INSTRUMENT_FRIENDLY_META[type].label}
-                    </option>
-                  ))}
-                </select>
+                  <span className="truncate">
+                    {filters.instrumentTypes.length === 0
+                      ? 'All 11 Instrument Categories'
+                      : filters.instrumentTypes.length === 1
+                      ? INSTRUMENT_FRIENDLY_META[filters.instrumentTypes[0]].label
+                      : `${INSTRUMENT_FRIENDLY_META[filters.instrumentTypes[0]].label} +${
+                          filters.instrumentTypes.length - 1
+                        } more`}
+                  </span>
+                  <ChevronDown
+                    className={clsx(
+                      'h-4 w-4 shrink-0 text-ink-muted transition-transform stroke-[1.5]',
+                      instrumentMenuOpen && 'rotate-180 text-plum'
+                    )}
+                  />
+                </button>
+
+                {instrumentMenuOpen ? (
+                  <div
+                    role="listbox"
+                    aria-multiselectable="true"
+                    aria-label="Instrument Type options"
+                    className="absolute right-0 z-30 mt-1.5 w-full min-w-[280px] rounded-2xl border border-hairline-md bg-white p-2 shadow-zen"
+                  >
+                    <div className="flex items-center justify-between border-b border-hairline px-2.5 pb-2 pt-1">
+                      <span className="text-[11px] font-semibold text-ink-muted">
+                        Select one or more categories
+                      </span>
+                      {filters.instrumentTypes.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFilters((prev) => ({ ...prev, instrumentTypes: [] }))
+                          }
+                          className="text-[11px] font-semibold text-plum hover:underline"
+                        >
+                          Select All
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="mt-1 max-h-64 space-y-0.5 overflow-y-auto pr-1">
+                      {ALL_INSTRUMENT_TYPES.map((type) => {
+                        const checked = filters.instrumentTypes.includes(type);
+                        const isPreferred = preferences.preferredInstrumentTypes.includes(type);
+                        return (
+                          <div
+                            key={type}
+                            className={clsx(
+                              'flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs transition',
+                              checked ? 'bg-mist/80 text-royal' : 'text-ink-body hover:bg-soft'
+                            )}
+                          >
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={checked}
+                              onClick={() =>
+                                setFilters((prev) => ({
+                                  ...prev,
+                                  instrumentTypes: prev.instrumentTypes.includes(type)
+                                    ? prev.instrumentTypes.filter((t) => t !== type)
+                                    : [...prev.instrumentTypes, type],
+                                }))
+                              }
+                              className="flex flex-1 items-center gap-2.5 text-left"
+                            >
+                              <span
+                                className={clsx(
+                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition',
+                                  checked
+                                    ? 'border-plum bg-plum text-white'
+                                    : 'border-hairline-md bg-white'
+                                )}
+                              >
+                                {checked ? <Check className="h-3 w-3 stroke-[2.5]" /> : null}
+                              </span>
+                              <span className="font-medium">
+                                {INSTRUMENT_FRIENDLY_META[type].label}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePreferCategory(type)}
+                              title={
+                                isPreferred
+                                  ? 'Remove category preference'
+                                  : 'Prefer this category in your plan'
+                              }
+                              className={clsx(
+                                'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold transition',
+                                isPreferred
+                                  ? 'bg-plum/15 text-plum'
+                                  : 'text-ink-muted hover:bg-white hover:text-plum'
+                              )}
+                            >
+                              {isPreferred ? '★ Preferred' : '+ Prefer'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+
+                {filters.instrumentTypes.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {filters.instrumentTypes.map((type) => (
+                      <span
+                        key={type}
+                        className="inline-flex items-center gap-1 rounded-full border border-plum/25 bg-mist px-2.5 py-0.5 text-[11px] font-medium text-royal"
+                      >
+                        <span>{INSTRUMENT_FRIENDLY_META[type].label}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${INSTRUMENT_FRIENDLY_META[type].label}`}
+                          onClick={() =>
+                            setFilters((prev) => ({
+                              ...prev,
+                              instrumentTypes: prev.instrumentTypes.filter((t) => t !== type),
+                            }))
+                          }
+                          className="text-ink-muted hover:text-plum"
+                        >
+                          <X className="h-3 w-3 stroke-[2]" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </div>
 
