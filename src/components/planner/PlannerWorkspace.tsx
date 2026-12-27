@@ -137,16 +137,7 @@ export function PlannerWorkspace({
     Array<{
       role: 'user' | 'assistant';
       content: string;
-      suggestedModification?: {
-        label: string;
-        action:
-          | 'SET_CONSERVATIVE'
-          | 'SET_BALANCED'
-          | 'SET_GROWTH'
-          | 'ENABLE_GROWTH_BOOST'
-          | 'DISABLE_GROWTH_BOOST'
-          | 'OPEN_MARKETPLACE';
-      };
+      appliedChanges?: string[];
     }>
   >([]);
   const [chatInput, setChatInput] = useState('');
@@ -312,6 +303,19 @@ export function PlannerWorkspace({
                       })),
                     })),
                   },
+                  catalogSummary: offerings
+                    .filter((o) => o.isActive)
+                    .slice(0, 35)
+                    .map((o) => ({
+                      id: o.id,
+                      name: o.name,
+                      partner: o.partner,
+                      tier: o.tier,
+                      instrumentType: o.instrumentType,
+                      minTicket: o.minTicket,
+                      isSocialImpact: o.isSocialImpact,
+                      isDipOpportunity: Boolean(o.isDipOpportunity),
+                    })),
                 }
               : {}),
             messages: history.map((m) => ({ role: m.role, content: m.content })),
@@ -321,26 +325,105 @@ export function PlannerWorkspace({
           const data = (await res.json()) as {
             reply: string;
             mode?: 'heuristic' | 'openrouter';
-            suggestedModification?: {
-              label: string;
-              action:
-                | 'SET_CONSERVATIVE'
-                | 'SET_BALANCED'
-                | 'SET_GROWTH'
-                | 'ENABLE_GROWTH_BOOST'
-                | 'DISABLE_GROWTH_BOOST'
-                | 'OPEN_MARKETPLACE';
+            planChanges?: {
+              summaryBullets?: string[];
+              riskComfort?: 'CONSERVATIVE' | 'BALANCED' | 'GROWTH';
+              allowTier3Acceleration?: boolean;
+              tier3AccelerationCapPct?: number;
+              addPreferredOfferingIds?: string[];
+              addPreferredInstrumentTypes?: Offering['instrumentType'][];
+              addPreferredPartners?: string[];
+              clearPreferences?: boolean;
             };
           };
           setChatMode(data.mode ?? 'heuristic');
+
+          const appliedBullets: string[] = [];
+          if (plan && data.planChanges) {
+            const pc = data.planChanges;
+            const nextPrefs: UserPreferences = pc.clearPreferences
+              ? { preferredOfferingIds: [], preferredInstrumentTypes: [], preferredPartners: [] }
+              : {
+                  preferredOfferingIds: Array.from(
+                    new Set([
+                      ...preferences.preferredOfferingIds,
+                      ...(pc.addPreferredOfferingIds ?? []),
+                    ])
+                  ),
+                  preferredInstrumentTypes: Array.from(
+                    new Set([
+                      ...preferences.preferredInstrumentTypes,
+                      ...(pc.addPreferredInstrumentTypes ?? []),
+                    ])
+                  ),
+                  preferredPartners: Array.from(
+                    new Set([
+                      ...preferences.preferredPartners,
+                      ...(pc.addPreferredPartners ?? []),
+                    ])
+                  ),
+                };
+
+            const prefsChanged =
+              pc.clearPreferences ||
+              (pc.addPreferredOfferingIds?.length ?? 0) > 0 ||
+              (pc.addPreferredInstrumentTypes?.length ?? 0) > 0 ||
+              (pc.addPreferredPartners?.length ?? 0) > 0;
+
+            if (prefsChanged) {
+              setPreviousPrefsSnapshot(preferences);
+              const savedPrefs = await client.savePreferences(nextPrefs);
+              setPreferences(savedPrefs);
+            }
+
+            const nextProfile: UserFinanceProfile = {
+              ...profile,
+              ...(pc.riskComfort ? { riskComfort: pc.riskComfort } : {}),
+              ...(pc.allowTier3Acceleration !== undefined
+                ? { allowTier3Acceleration: pc.allowTier3Acceleration }
+                : {}),
+              ...(pc.tier3AccelerationCapPct !== undefined
+                ? { tier3AccelerationCapPct: pc.tier3AccelerationCapPct }
+                : {}),
+              basicNeedsSecured: computeBasicNeedsSecured(
+                profile.existingSafeReservesInr,
+                monthlyExpensesInr
+              ),
+              isAccredited:
+                incomeBracket === '2CR_PLUS' ||
+                profile.investableCapitalInr + profile.existingSafeReservesInr >= 37_500_000,
+            };
+            setProfile(nextProfile);
+            setPreviousPlanSnapshot(plan);
+
+            const recomputed = await client.computePlan({
+              profile: nextProfile,
+              goals,
+              preferences: nextPrefs,
+              useAi,
+            });
+            setPlan(recomputed.plan);
+            setAiFallbackUsed(recomputed.aiFallbackUsed);
+
+            if (pc.summaryBullets) appliedBullets.push(...pc.summaryBullets);
+            for (const tierId of [1, 2, 3] as const) {
+              const prevAmt = plan.tiers.find((t) => t.tier === tierId)?.allocatedInr ?? 0;
+              const nextAmt =
+                recomputed.plan.tiers.find((t) => t.tier === tierId)?.allocatedInr ?? 0;
+              if (prevAmt !== nextAmt) {
+                appliedBullets.push(
+                  `${TIER_META[tierId].shortTitle}: ₹${prevAmt.toLocaleString('en-IN')} → ₹${nextAmt.toLocaleString('en-IN')}`
+                );
+              }
+            }
+          }
+
           setChatMessages([
             ...history,
             {
               role: 'assistant',
               content: data.reply,
-              ...(data.suggestedModification
-                ? { suggestedModification: data.suggestedModification }
-                : {}),
+              ...(appliedBullets.length > 0 ? { appliedChanges: appliedBullets } : {}),
             },
           ]);
           return;
@@ -368,7 +451,7 @@ export function PlannerWorkspace({
       setChatMode('heuristic');
       setChatMessages([...history, { role: 'assistant', content: fallbackReply }]);
     },
-    [goals, incomeBracket, monthlyExpensesInr, plan, profile]
+    [client, goals, incomeBracket, monthlyExpensesInr, offerings, plan, preferences, profile, useAi]
   );
 
   useEffect(() => {
@@ -384,67 +467,6 @@ export function PlannerWorkspace({
     const nextHistory = [...chatMessages, { role: 'user' as const, content: trimmed }];
     setChatMessages(nextHistory);
     await requestAiPlannerChat(nextHistory);
-  };
-
-  const handleApplyChatModification = async (
-    action:
-      | 'SET_CONSERVATIVE'
-      | 'SET_BALANCED'
-      | 'SET_GROWTH'
-      | 'ENABLE_GROWTH_BOOST'
-      | 'DISABLE_GROWTH_BOOST'
-      | 'OPEN_MARKETPLACE'
-  ) => {
-    if (action === 'OPEN_MARKETPLACE') {
-      router.push('/marketplace?from=planner');
-      return;
-    }
-
-    const updated: UserFinanceProfile = {
-      ...profile,
-      ...(action === 'SET_CONSERVATIVE' ? { riskComfort: 'CONSERVATIVE' as const } : {}),
-      ...(action === 'SET_BALANCED' ? { riskComfort: 'BALANCED' as const } : {}),
-      ...(action === 'SET_GROWTH' ? { riskComfort: 'GROWTH' as const } : {}),
-      ...(action === 'ENABLE_GROWTH_BOOST'
-        ? { allowTier3Acceleration: true, tier3AccelerationCapPct: 0.25 }
-        : {}),
-      ...(action === 'DISABLE_GROWTH_BOOST' ? { allowTier3Acceleration: false } : {}),
-      basicNeedsSecured: computeBasicNeedsSecured(
-        profile.existingSafeReservesInr,
-        monthlyExpensesInr
-      ),
-      isAccredited:
-        incomeBracket === '2CR_PLUS' ||
-        profile.investableCapitalInr + profile.existingSafeReservesInr >= 37_500_000,
-    };
-
-    setProfile(updated);
-    setComputing(true);
-    try {
-      if (plan) setPreviousPlanSnapshot(plan);
-      const res = await client.computePlan({
-        profile: updated,
-        goals,
-        preferences,
-        useAi,
-      });
-      setPlan(res.plan);
-      setAiFallbackUsed(res.aiFallbackUsed);
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content:
-            'Plan updated! You can review the refreshed 3-tier cards above or ask me for further tweaks.',
-        },
-      ]);
-    } catch (err) {
-      setComputeError(
-        err instanceof Error ? err.message : 'Unable to update your plan right now.'
-      );
-    } finally {
-      setComputing(false);
-    }
   };
 
   const handleLoadExampleProfile = () => {
@@ -1878,7 +1900,7 @@ export function PlannerWorkspace({
                       >
                         <div
                           className={clsx(
-                            'max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed',
+                            'max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-3 text-sm leading-relaxed',
                             msg.role === 'user'
                               ? 'bg-royal text-white'
                               : 'border border-hairline bg-white text-ink-dark shadow-sm'
@@ -1886,18 +1908,15 @@ export function PlannerWorkspace({
                         >
                           {msg.content}
                         </div>
-                        {msg.suggestedModification ? (
-                          <button
-                            type="button"
-                            disabled={computing}
-                            onClick={() =>
-                              void handleApplyChatModification(msg.suggestedModification!.action)
-                            }
-                            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-plum px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-plum-hover disabled:opacity-50"
-                          >
-                            <Sparkles className="h-3.5 w-3.5 stroke-[1.5]" />
-                            <span>{msg.suggestedModification.label}</span>
-                          </button>
+                        {msg.appliedChanges && msg.appliedChanges.length > 0 ? (
+                          <div className="mt-2 max-w-[85%] rounded-xl border border-positive/30 bg-positive/10 px-3.5 py-2.5 text-xs text-positive-bold">
+                            <p className="font-semibold">Changes applied to your plan:</p>
+                            <ul className="mt-1 space-y-0.5 text-ink-body">
+                              {msg.appliedChanges.map((item) => (
+                                <li key={item}>• {item}</li>
+                              ))}
+                            </ul>
+                          </div>
                         ) : null}
                       </div>
                     ))

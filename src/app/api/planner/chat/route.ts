@@ -1,20 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { InstrumentTypeSchema } from '@/contracts/domain';
 import { getOpenRouterApiKey, getOpenRouterModel } from '@/server/env';
 
-const SuggestedModificationSchema = z.object({
-  label: z.string(),
-  action: z.enum([
-    'SET_CONSERVATIVE',
-    'SET_BALANCED',
-    'SET_GROWTH',
-    'ENABLE_GROWTH_BOOST',
-    'DISABLE_GROWTH_BOOST',
-    'OPEN_MARKETPLACE',
-  ]),
+const PlanChangesSchema = z.object({
+  summaryBullets: z.array(z.string()).default([]),
+  riskComfort: z.enum(['CONSERVATIVE', 'BALANCED', 'GROWTH']).optional(),
+  allowTier3Acceleration: z.boolean().optional(),
+  tier3AccelerationCapPct: z.number().min(0.1).max(0.5).optional(),
+  addPreferredOfferingIds: z.array(z.string()).optional(),
+  addPreferredInstrumentTypes: z.array(InstrumentTypeSchema).optional(),
+  addPreferredPartners: z.array(z.string()).optional(),
+  clearPreferences: z.boolean().optional(),
 });
 
-export type SuggestedModification = z.infer<typeof SuggestedModificationSchema>;
+export type AiPlanChanges = z.infer<typeof PlanChangesSchema>;
 
 const ChatRequestSchema = z.object({
   profile: z.object({
@@ -52,6 +52,20 @@ const ChatRequestSchema = z.object({
       ),
     })
     .optional(),
+  catalogSummary: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        partner: z.string(),
+        tier: z.number(),
+        instrumentType: InstrumentTypeSchema,
+        minTicket: z.number(),
+        isSocialImpact: z.boolean(),
+        isDipOpportunity: z.boolean().optional(),
+      })
+    )
+    .optional(),
   messages: z.array(
     z.object({
       role: z.enum(['user', 'assistant']),
@@ -62,58 +76,125 @@ const ChatRequestSchema = z.object({
 
 type ChatRequest = z.infer<typeof ChatRequestSchema>;
 
-function detectSuggestedModification(
-  latestUserMessage: string,
-  hasActivePlan: boolean
-): SuggestedModification | undefined {
-  if (!hasActivePlan || !latestUserMessage) return undefined;
-  const text = latestUserMessage.toLowerCase();
+function detectPlanChanges(input: ChatRequest): AiPlanChanges | undefined {
+  if (!input.activePlan) return undefined;
+  const latest = input.messages.filter((m) => m.role === 'user').slice(-1)[0]?.content ?? '';
+  const text = latest.toLowerCase();
+  if (!text) return undefined;
 
-  if (text.includes('conserv') || text.includes('safer') || text.includes('less risk') || text.includes('protect')) {
-    return { label: 'Switch to Conservative & Rebuild', action: 'SET_CONSERVATIVE' };
+  const changes: AiPlanChanges = { summaryBullets: [] };
+  let touched = false;
+
+  if (
+    text.includes('conserv') ||
+    text.includes('safer') ||
+    text.includes('less risk') ||
+    text.includes('protect') ||
+    text.includes('more in vault') ||
+    text.includes('more in tier 1')
+  ) {
+    changes.riskComfort = 'CONSERVATIVE';
+    changes.allowTier3Acceleration = false;
+    changes.summaryBullets.push(
+      'Shifted your comfort level to Steady & Predictable and kept money closer to your Safety Cushion.'
+    );
+    touched = true;
+  } else if (
+    text.includes('higher growth') ||
+    text.includes('more growth') ||
+    text.includes('aggressive') ||
+    text.includes('upside') ||
+    text.includes('more in tier 3')
+  ) {
+    changes.riskComfort = 'GROWTH';
+    changes.allowTier3Acceleration = true;
+    changes.tier3AccelerationCapPct = 0.25;
+    changes.summaryBullets.push(
+      'Enabled up to 25% allocation in higher long-term growth ideas and updated your risk comfort to Growth-Focused.'
+    );
+    touched = true;
+  } else if (text.includes('balanced')) {
+    changes.riskComfort = 'BALANCED';
+    changes.summaryBullets.push('Updated your comfort level to Balanced.');
+    touched = true;
   }
-  if (text.includes('higher growth') || text.includes('more growth') || text.includes('aggressive') || text.includes('upside')) {
-    return { label: 'Enable Growth Boost & Rebuild', action: 'ENABLE_GROWTH_BOOST' };
+
+  if (text.includes('remove growth') || text.includes('no growth boost') || text.includes('stop growth')) {
+    changes.allowTier3Acceleration = false;
+    changes.summaryBullets.push('Turned off the higher-risk growth slice to keep allocations steady.');
+    touched = true;
   }
-  if (text.includes('remove growth') || text.includes('no growth boost') || text.includes('steady')) {
-    return { label: 'Keep Steady & Rebuild', action: 'DISABLE_GROWTH_BOOST' };
+
+  const catalog = input.catalogSummary ?? [];
+  if (text.includes('social impact') || text.includes('northern arc')) {
+    const type: z.infer<typeof InstrumentTypeSchema> = 'SOCIAL_IMPACT_DEBT';
+    changes.addPreferredInstrumentTypes = [
+      ...(changes.addPreferredInstrumentTypes ?? []),
+      type,
+    ];
+    changes.summaryBullets.push(
+      'Selected Social Impact fixed-income options from the Marketplace so inclusive credit is prioritized.'
+    );
+    touched = true;
   }
-  if (text.includes('balanced')) {
-    return { label: 'Switch to Balanced & Rebuild', action: 'SET_BALANCED' };
+  if (text.includes('mutual fund') || text.includes('mf')) {
+    changes.addPreferredInstrumentTypes = [
+      ...(changes.addPreferredInstrumentTypes ?? []),
+      'MUTUAL_FUND',
+    ];
+    changes.summaryBullets.push('Selected Mutual Funds from the Marketplace for liquid, low-minimum access.');
+    touched = true;
   }
-  if (text.includes('swap') || text.includes('replace') || text.includes('marketplace') || text.includes('other fund')) {
-    return { label: 'Customize Instruments in Marketplace', action: 'OPEN_MARKETPLACE' };
+  if (text.includes('gold') || text.includes('silver') || text.includes('commodity') || text.includes('etf')) {
+    changes.addPreferredInstrumentTypes = [
+      ...(changes.addPreferredInstrumentTypes ?? []),
+      'COMMODITIES',
+    ];
+    changes.summaryBullets.push('Added Gold & Silver ETFs from the Marketplace as a safety hedge.');
+    touched = true;
   }
-  return undefined;
+  if (text.includes('dip') || text.includes('mld')) {
+    const dipMatch = catalog.find((c) => c.isDipOpportunity && (!input.profile.isNri || !c.instrumentType.includes('MLD')));
+    if (dipMatch) {
+      changes.addPreferredOfferingIds = [dipMatch.id];
+      changes.summaryBullets.push(`Selected "${dipMatch.name}" from the Marketplace to take advantage of its dip entry.`);
+      touched = true;
+    }
+  }
+  if (text.includes('clear preference') || text.includes('reset preference')) {
+    changes.clearPreferences = true;
+    changes.summaryBullets.push('Cleared saved Marketplace overrides back to standard rules.');
+    touched = true;
+  }
+
+  return touched ? changes : undefined;
 }
 
 function buildHeuristicReply(input: ChatRequest): {
   reply: string;
   mode: 'heuristic' | 'openrouter';
   readyToBuild: boolean;
-  suggestedModification?: SuggestedModification;
+  planChanges?: AiPlanChanges;
 } {
   const { profile, goals, activePlan, messages } = input;
   const userTurns = messages.filter((m) => m.role === 'user');
-  const latest = userTurns[userTurns.length - 1]?.content ?? '';
-  const suggestedModification = detectSuggestedModification(latest, Boolean(activePlan));
+  const planChanges = detectPlanChanges(input);
 
   if (activePlan) {
-    if (suggestedModification) {
+    if (planChanges) {
       return {
         reply:
-          `Got it! I can update your plan right away (${suggestedModification.label}). ` +
-          `That way your money mix matches what feels most comfortable for you—whether that means keeping more cash in safe, easy-to-access savings or aiming for higher long-term growth. ` +
-          `Click the button below to apply this change and refresh your plan.`,
+          `Done! I updated your plan right away based on what you asked for. Here is what I changed:\n• ${planChanges.summaryBullets.join('\n• ')}\n` +
+          `Your buckets and safety cushion have been recalculated above—take a look and let me know if you'd like any further adjustments.`,
         mode: 'heuristic',
         readyToBuild: true,
-        suggestedModification,
+        planChanges,
       };
     }
     return {
       reply:
         `Your current plan keeps ₹${Math.round(activePlan.basicNeedsReserveInr).toLocaleString('en-IN')} set aside in your Safety Cushion (so everyday bills and emergencies are protected) and spreads the rest across ${activePlan.tiers.filter((t) => t.allocatedInr > 0).length} active buckets based on when you need the money. ` +
-        `Feel free to ask me why any specific investment was picked, what a lock-in period means, or tell me if you want your plan to feel safer or aim for higher long-term growth.`,
+        `You can ask me to make your plan safer, pick Mutual Funds, Social Impact, or Gold ETFs from the Marketplace, or shift money toward higher long-term growth—and I will update the plan for you automatically.`,
       mode: 'heuristic',
       readyToBuild: true,
     };
@@ -174,27 +255,22 @@ export async function POST(req: NextRequest) {
     const input = parsed.data;
     const apiKey = getOpenRouterApiKey();
 
-    // Use OpenRouter API in both dev and prod whenever OPENROUTER_API_KEY is configured
     if (!apiKey) {
       return NextResponse.json(buildHeuristicReply(input));
     }
 
     const model = getOpenRouterModel();
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    const latestUserMsg =
-      input.messages.filter((m) => m.role === 'user').slice(-1)[0]?.content ?? '';
-    const suggestedModification = detectSuggestedModification(
-      latestUserMsg,
-      Boolean(input.activePlan)
-    );
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const heuristicChanges = detectPlanChanges(input);
 
     try {
-      const systemPrompt = input.activePlan
+      const isPostPlan = Boolean(input.activePlan);
+      const systemPrompt = isPostPlan
         ? 'You are ZeroInvest’s warm, patient AI financial guide speaking to someone who is brand new to investing. ' +
-          'The user has already generated their investment plan and is asking questions or requesting changes. ' +
-          'Never use unexplained finance jargon or acronyms (if you mention something like an MLD, lock-in, or NAV, briefly explain what it means in everyday words). ' +
-          'Elaborate clearly (around 80-130 words) so the user understands *why* each bucket or change works for their life goals. Remember that market-linked debentures (MLDs) are unavailable to NRIs.'
+          'The user already has an investment plan and may ask questions OR ask you to modify the plan (for example: pick investments or categories from the marketplace, make it safer, or shift money into growth). ' +
+          'Return STRICT JSON ONLY: {"reply": string, "planChanges": {"summaryBullets": string[], "riskComfort"?: "CONSERVATIVE"|"BALANCED"|"GROWTH", "allowTier3Acceleration"?: boolean, "tier3AccelerationCapPct"?: number, "addPreferredOfferingIds"?: string[], "addPreferredInstrumentTypes"?: string[], "addPreferredPartners"?: string[], "clearPreferences"?: boolean} | null}. ' +
+          'If the user asks for changes, populate planChanges using ONLY valid offering ids/types/partners from catalogSummary (remember: never pick PP_MLD or SINGLE_STOCK_MLD if isNri is true), AND write "reply" in simple, beginner-friendly English (90-140 words) explaining clearly what you changed and why. If it is just a question, set planChanges to null.'
         : 'You are ZeroInvest’s warm, patient AI financial guide speaking to someone who is brand new to investing. ' +
           'The user has shared their basic savings and life goals. ' +
           'Explain briefly what you noticed about their safety cushion and ask 1-2 clear, everyday-English questions (such as family dependents, cash needed in the next 12 months, or whether they prefer monthly payouts vs letting savings grow quietly). ' +
@@ -212,6 +288,7 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({
           model,
           temperature: 0.3,
+          ...(isPostPlan ? { response_format: { type: 'json_object' } } : {}),
           messages: [
             {
               role: 'system',
@@ -233,6 +310,7 @@ export async function POST(req: NextRequest) {
                   targetYear: g.targetYear,
                 })),
                 activePlan: input.activePlan ?? null,
+                catalogSummary: input.catalogSummary?.slice(0, 35) ?? [],
               })}`,
             },
             ...input.messages.map((m) => ({
@@ -255,11 +333,39 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(buildHeuristicReply(input));
       }
 
+      if (isPostPlan) {
+        try {
+          const parsedJson = JSON.parse(aiText) as {
+            reply?: string;
+            planChanges?: unknown;
+          };
+          const validatedChanges = parsedJson.planChanges
+            ? PlanChangesSchema.safeParse(parsedJson.planChanges)
+            : null;
+          const resolvedChanges = validatedChanges?.success
+            ? validatedChanges.data
+            : heuristicChanges;
+
+          return NextResponse.json({
+            reply: parsedJson.reply?.trim() || aiText,
+            mode: 'openrouter' as const,
+            readyToBuild: true,
+            ...(resolvedChanges ? { planChanges: resolvedChanges } : {}),
+          });
+        } catch {
+          return NextResponse.json({
+            reply: aiText,
+            mode: 'openrouter' as const,
+            readyToBuild: true,
+            ...(heuristicChanges ? { planChanges: heuristicChanges } : {}),
+          });
+        }
+      }
+
       return NextResponse.json({
         reply: aiText,
         mode: 'openrouter' as const,
         readyToBuild: input.messages.filter((m) => m.role === 'user').length >= 1,
-        ...(suggestedModification ? { suggestedModification } : {}),
       });
     } finally {
       clearTimeout(timer);
