@@ -313,7 +313,9 @@ export function ReportView({
           <DataCard key={tier.tier} variant="elevated">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
               <div>
-                <TierBadge tier={tier.tier} />
+                <span className="inline-flex items-center rounded-full border border-plum/25 bg-plum/10 px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider text-plum">
+                  Tier {tier.tier}
+                </span>
                 <h3 className="mt-2 font-heading text-xl font-extrabold text-royal">
                   {tier.label} · {TIER_META[tier.tier].tagline}
                 </h3>

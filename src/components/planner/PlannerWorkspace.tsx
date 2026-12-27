@@ -1662,7 +1662,9 @@ export function PlannerWorkspace({
                       <DataCard variant="elevated" className="h-full flex flex-col justify-between">
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <TierBadge tier={t.tier} />
+                            <span className="inline-flex items-center rounded-full border border-plum/25 bg-plum/10 px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider text-plum">
+                              Tier {t.tier}
+                            </span>
                             <span className="font-mono text-xs font-medium tabular-nums text-ink-muted">
                               {pct}% share
                             </span>
