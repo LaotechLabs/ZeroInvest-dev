@@ -158,7 +158,7 @@ export function OfferingCard({
           {mfChannelLabel ? <Badge tone="neutral">{mfChannelLabel}</Badge> : null}
         </div>
 
-        {/* Title, Subcategory & Friendly Thesis */}
+        {/* Title, Subcategory & Concise Thesis */}
         <div className="mt-4">
           <h3 className="font-heading text-xl font-extrabold leading-snug text-ink">
             {offering.name}
@@ -166,19 +166,13 @@ export function OfferingCard({
           {offering.subCategory ? (
             <p className="mt-1 text-xs font-medium text-plum">{offering.subCategory}</p>
           ) : null}
-          <p className="mt-2.5 text-sm leading-relaxed text-ink-body">
+          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-ink-body">
             {offering.strategyThesis ?? friendlyMeta.explainer}
           </p>
         </div>
 
-        {/* Plain-English Micro Explainer */}
-        <div className="mt-3 rounded-2xl border border-hairline bg-soft/70 px-3.5 py-2.5 text-xs leading-relaxed text-ink-muted">
-          <span className="font-semibold text-royal">Why this role: </span>
-          {friendlyMeta.explainer}
-        </div>
-
-        {/* Core Financial Metrics */}
-        <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl border border-hairline bg-soft p-4">
+        {/* Core Financial Metrics (Single unified surface — no nested card clutter) */}
+        <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl bg-soft p-4">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               Min Ticket
@@ -205,8 +199,8 @@ export function OfferingCard({
           </div>
         </div>
 
-        {/* Trailing Historical Returns & MF NAV Strip */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-hairline px-3.5 py-2.5 text-xs">
+        {/* Trailing Historical Returns & MF NAV Line */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
           {hasHistorical ? (
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-[11px] font-medium text-ink-muted">
@@ -230,9 +224,8 @@ export function OfferingCard({
               </span>
             </div>
           ) : (
-            <span className="text-xs text-ink-muted">
-              Structured payoff contract ({offering.returnMetric ?? 'Payoff CAGR'}) ·{' '}
-              {offering.liquidityNote}
+            <span className="line-clamp-1 text-xs text-ink-muted">
+              {offering.returnMetric ?? 'Payoff CAGR'} · {offering.liquidityNote}
             </span>
           )}
 

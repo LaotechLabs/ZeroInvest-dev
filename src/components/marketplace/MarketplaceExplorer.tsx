@@ -107,6 +107,7 @@ export function MarketplaceExplorer({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [session, setSession] = useState<AuthUserSession | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences>(EMPTY_PREFERENCES);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
   const [showPrefDrawer, setShowPrefDrawer] = useState<boolean>(false);
 
   const [filters, setFilters] = useState<MarketplaceFilters>(() => ({
@@ -509,6 +510,25 @@ export function MarketplaceExplorer({
 
                 <button
                   type="button"
+                  aria-expanded={showAdvancedFilters}
+                  onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                  className={clsx(
+                    'inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition',
+                    showAdvancedFilters ||
+                      filters.risk !== 'ALL' ||
+                      filters.lockinPreset !== 'ANY' ||
+                      filters.instrumentType !== 'ALL' ||
+                      filters.partner !== 'ALL'
+                      ? 'border-plum/40 bg-mist text-plum'
+                      : 'border-hairline-md bg-white text-ink-body hover:border-plum'
+                  )}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 stroke-[1.5]" />
+                  <span>{showAdvancedFilters ? 'Hide Extra Filters' : 'More Filters'}</span>
+                </button>
+
+                <button
+                  type="button"
                   aria-expanded={showPrefDrawer}
                   onClick={() => setShowPrefDrawer((prev) => !prev)}
                   className={clsx(
@@ -520,7 +540,7 @@ export function MarketplaceExplorer({
                       : 'border-hairline-md bg-white text-ink-body hover:border-plum'
                   )}
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5 stroke-[1.5]" />
+                  <Sparkles className="h-3.5 w-3.5 stroke-[1.5]" />
                   <span>Prefer Categories & Partners</span>
                 </button>
               </div>
@@ -590,7 +610,8 @@ export function MarketplaceExplorer({
               })}
             </div>
 
-            {/* Row 4: Dropdowns for Risk Level, Max Lock-in Horizon, Unified Instrument Type, and Partner Company */}
+            {/* Row 4: Progressive Disclosure — Secondary Filters (Risk, Lock-in, Instrument Type, Partner) */}
+            {showAdvancedFilters ? (
             <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label
@@ -725,6 +746,7 @@ export function MarketplaceExplorer({
                 </select>
               </div>
             </div>
+            ) : null}
 
             {/* Expandable Category & Partner Preference Builder */}
             {showPrefDrawer ? (

@@ -71,7 +71,7 @@ export function TierInstrumentDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex h-full w-full max-w-2xl flex-col overflow-y-auto bg-canvas p-6 shadow-zen sm:p-8">
+      <div className="flex h-full w-full max-w-2xl flex-col overflow-y-auto overscroll-contain bg-canvas p-6 shadow-zen sm:p-8">
         <div className="flex items-start justify-between gap-4 border-b border-hairline pb-5">
           <div>
             <div className="flex flex-wrap items-center gap-2">

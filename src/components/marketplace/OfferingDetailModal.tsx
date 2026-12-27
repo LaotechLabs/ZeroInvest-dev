@@ -87,7 +87,7 @@ export function OfferingDetailModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-hero border border-hairline bg-canvas p-6 shadow-zen sm:p-8">
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-hero border border-hairline bg-canvas p-6 shadow-zen sm:p-8">
         {/* Top Header */}
         <div className="flex items-start justify-between gap-4 border-b border-hairline pb-5">
           <div>
