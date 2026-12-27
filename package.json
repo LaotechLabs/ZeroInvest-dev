@@ -11,7 +11,8 @@
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "ingest:partners": "tsx scripts/ingest/ingest-partners.ts",
-    "sync:mf": "tsx scripts/ingest/sync-mf-nav.ts"
+    "sync:mf": "tsx scripts/ingest/sync-mf-nav.ts",
+    "db:seed": "tsx scripts/seed-supabase.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.3.0",
