@@ -166,12 +166,18 @@ function buildFriendlyRationale(
     parts.push(
       `Dip Entry Signal: Underlying ${label} is ${dd}% below its recent high — structured MLD participation captures rebound upside.`
     );
-  } else if (offering.instrumentType === 'MUTUAL_FUND' && offering.latestNav !== undefined) {
+  } else if (
+    (offering.instrumentType === 'MUTUAL_FUND' ||
+      /etf/i.test(offering.name) ||
+      /etf/i.test(offering.subCategory ?? '')) &&
+    offering.latestNav !== undefined
+  ) {
     const dipNote =
       offering.navDrawdownFromHighPct !== undefined && offering.navDrawdownFromHighPct <= -3
-        ? ` (${offering.navDrawdownFromHighPct.toFixed(1)}% off recent high — attractive entry NAV)`
+        ? ` (${offering.navDrawdownFromHighPct.toFixed(1)}% off recent high — attractive entry)`
         : '';
-    parts.push(`Tracked at live AMFI NAV ₹${offering.latestNav.toFixed(2)}${dipNote}.`);
+    const label = offering.instrumentType === 'MUTUAL_FUND' ? 'AMFI NAV' : 'ETF price/NAV';
+    parts.push(`Tracked at live ${label} ₹${offering.latestNav.toFixed(2)}${dipNote}.`);
   }
 
   return parts.join(' ');

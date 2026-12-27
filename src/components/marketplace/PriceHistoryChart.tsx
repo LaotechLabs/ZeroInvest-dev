@@ -11,7 +11,7 @@ interface PricePoint {
 
 interface MarketHistoryPayload {
   offeringId: string;
-  kind: 'MF_NAV' | 'MLD_UNDERLYING';
+  kind: 'MF_NAV' | 'MLD_UNDERLYING' | 'ETF_NAV';
   title: string;
   subtitle: string;
   unitPrefix: string;
@@ -26,18 +26,23 @@ export interface PriceHistoryChartProps {
   offering: Offering;
 }
 
+function isEtf(offering: Offering): boolean {
+  return /etf/i.test(offering.name) || /etf/i.test(offering.subCategory ?? '');
+}
+
 function buildFallbackSeries(offering: Offering): MarketHistoryPayload | null {
   const isMf = offering.instrumentType === 'MUTUAL_FUND';
+  const etf = isEtf(offering);
   const isMld =
     offering.instrumentType === 'PP_MLD' || offering.instrumentType === 'SINGLE_STOCK_MLD';
-  if (!isMf && !isMld) return null;
+  if (!isMf && !etf && !isMld) return null;
 
-  const latest = isMf
-    ? offering.latestNav ?? 100
-    : offering.underlyingPrice ?? 23580;
-  const drawdown = isMf
-    ? offering.navDrawdownFromHighPct ?? -1.5
-    : offering.underlyingDrawdownPct ?? -5.1;
+  const latest =
+    isMf || etf ? offering.latestNav ?? 100 : offering.underlyingPrice ?? 23580;
+  const drawdown =
+    isMf || etf
+      ? offering.navDrawdownFromHighPct ?? (etf ? -3.6 : -1.5)
+      : offering.underlyingDrawdownPct ?? -5.1;
   const high90d = drawdown < 0 ? latest / (1 + drawdown / 100) : latest * 1.02;
 
   const points: PricePoint[] = [];
@@ -46,7 +51,7 @@ function buildFallbackSeries(offering: Offering): MarketHistoryPayload | null {
   for (let d = 0; d < 30; d++) {
     const dt = new Date(now - d * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     points.unshift({ date: dt, price: Math.round(price * 100) / 100 });
-    const step = isMld ? -0.0015 : 0.0004;
+    const step = isMld || etf ? -0.0015 : 0.0004;
     price = price / (1 + step + Math.sin(d * 0.5) * 0.003);
   }
   if (points.length > 10) {
@@ -55,16 +60,19 @@ function buildFallbackSeries(offering: Offering): MarketHistoryPayload | null {
 
   return {
     offeringId: offering.id,
-    kind: isMf ? 'MF_NAV' : 'MLD_UNDERLYING',
-    title: isMf
-      ? offering.name
-      : `${offering.underlyingLabel ?? 'Nifty 50'} (${offering.underlyingTicker ?? '^NSEI'})`,
-    subtitle: isMf
-      ? offering.amfiSchemeCode
-        ? `AMFI Scheme #${offering.amfiSchemeCode} · Live Indexed NAV`
-        : 'Mutual Fund NAV History'
-      : `Underlying index/stock that ${offering.name} is constructed on`,
-    unitPrefix: isMf || offering.underlyingTicker === 'HDFCBANK.NS' ? '₹' : '',
+    kind: etf ? 'ETF_NAV' : isMf ? 'MF_NAV' : 'MLD_UNDERLYING',
+    title:
+      isMf || etf
+        ? offering.name
+        : `${offering.underlyingLabel ?? 'Nifty 50'} (${offering.underlyingTicker ?? '^NSEI'})`,
+    subtitle: etf
+      ? 'Live NSE ETF Price / NAV History'
+      : isMf
+        ? offering.amfiSchemeCode
+          ? `AMFI Scheme #${offering.amfiSchemeCode} · Live Indexed NAV`
+          : 'Mutual Fund NAV History'
+        : `Underlying index/stock that ${offering.name} is constructed on`,
+    unitPrefix: isMf || etf || offering.underlyingTicker === 'HDFCBANK.NS' ? '₹' : '',
     latestPrice: latest,
     high90d: Math.round(high90d * 100) / 100,
     drawdownFromHighPct: drawdown,
@@ -76,6 +84,7 @@ function buildFallbackSeries(offering: Offering): MarketHistoryPayload | null {
 export function PriceHistoryChart({ offering }: PriceHistoryChartProps) {
   const isTrackable =
     offering.instrumentType === 'MUTUAL_FUND' ||
+    isEtf(offering) ||
     offering.instrumentType === 'PP_MLD' ||
     offering.instrumentType === 'SINGLE_STOCK_MLD';
 
@@ -156,7 +165,9 @@ export function PriceHistoryChart({ offering }: PriceHistoryChartProps) {
             <p className="text-xs font-semibold uppercase tracking-wider text-plum">
               {data.kind === 'MF_NAV'
                 ? 'Mutual Fund NAV History'
-                : 'MLD Underlying Stock / Index'}
+                : data.kind === 'ETF_NAV'
+                  ? 'ETF Live Price / NAV History'
+                  : 'MLD Underlying Stock / Index'}
             </p>
             {data.isDipOpportunity ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-plum/10 px-2.5 py-0.5 text-[11px] font-semibold text-plum">

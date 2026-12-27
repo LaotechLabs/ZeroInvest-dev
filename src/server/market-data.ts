@@ -9,7 +9,7 @@ export interface PricePoint {
 
 export interface IndexedMarketRecord {
   key: string;
-  kind: 'MF_NAV' | 'MLD_UNDERLYING';
+  kind: 'MF_NAV' | 'MLD_UNDERLYING' | 'ETF_NAV';
   label: string;
   latestPrice: number;
   high90d: number;
@@ -74,6 +74,35 @@ export const MLD_UNDERLYING_MAP: Record<
   },
 };
 
+/**
+ * Maps ETF offerings in the catalog to their NSE ETF ticker.
+ */
+export const ETF_TICKER_MAP: Record<
+  string,
+  { ticker: string; label: string; baselinePrice: number; baselineHigh: number }
+> = {
+  'centricity-gold-silver-etf-basket': {
+    ticker: 'GOLDBEES.NS',
+    label: 'Gold & Silver ETF Basket (GoldBees)',
+    baselinePrice: 66.85,
+    baselineHigh: 69.4, // -3.67% dip
+  },
+  'nj-pms-nj-freedom-etf-portfolio-mf': {
+    ticker: 'NIFTYBEES.NS',
+    label: 'NJ-Freedom ETF Portfolio (NiftyBees)',
+    baselinePrice: 263.4,
+    baselineHigh: 277.8, // -5.18% dip
+  },
+};
+
+export function isEtfOffering(o: Offering): boolean {
+  return (
+    Boolean(ETF_TICKER_MAP[o.id]) ||
+    /etf/i.test(o.name) ||
+    /etf/i.test(o.subCategory ?? '')
+  );
+}
+
 let memoryIndex: MarketIndexFile | null = null;
 let inflightRefresh: Promise<MarketIndexFile> | null = null;
 
@@ -133,6 +162,24 @@ function buildSeedIndex(offerings: Offering[]): MarketIndexFile {
     }
   }
 
+  for (const meta of Object.values(ETF_TICKER_MAP)) {
+    const key = `ETF:${meta.ticker}`;
+    if (!records[key]) {
+      const drawdown = round2(((meta.baselinePrice - meta.baselineHigh) / meta.baselineHigh) * 100);
+      records[key] = {
+        key,
+        kind: 'ETF_NAV',
+        label: meta.label,
+        latestPrice: meta.baselinePrice,
+        high90d: meta.baselineHigh,
+        change1dPct: -0.25,
+        drawdownFromHighPct: drawdown,
+        lastFetchedAt: now,
+        history: [{ date: today, price: meta.baselinePrice }],
+      };
+    }
+  }
+
   return {
     version: 1,
     lastFullSyncAt: now,
@@ -175,7 +222,7 @@ export function persistMarketIndex(index: MarketIndexFile): void {
 function upsertPricePoint(
   existing: IndexedMarketRecord | undefined,
   key: string,
-  kind: 'MF_NAV' | 'MLD_UNDERLYING',
+  kind: 'MF_NAV' | 'MLD_UNDERLYING' | 'ETF_NAV',
   label: string,
   price: number,
   date: string,
@@ -336,16 +383,24 @@ export async function refreshMarketIndex(
       }
     }
 
-    const [amfiMap, ...tickerResults] = await Promise.all([
+    const [amfiMap, tickerResults, etfResults] = await Promise.all([
       fetchAmfiNavs(schemeCodes),
-      ...Array.from(
-        new Map(
-          Object.values(MLD_UNDERLYING_MAP).map((m) => [m.ticker, m])
-        ).values()
-      ).map(async (meta) => ({
-        meta,
-        quote: await fetchYahooChart(meta.ticker),
-      })),
+      Promise.all(
+        Array.from(
+          new Map(Object.values(MLD_UNDERLYING_MAP).map((m) => [m.ticker, m])).values()
+        ).map(async (meta) => ({
+          meta,
+          quote: await fetchYahooChart(meta.ticker),
+        }))
+      ),
+      Promise.all(
+        Array.from(
+          new Map(Object.values(ETF_TICKER_MAP).map((m) => [m.ticker, m])).values()
+        ).map(async (meta) => ({
+          meta,
+          quote: await fetchYahooChart(meta.ticker),
+        }))
+      ),
     ]);
 
     for (const [code, data] of amfiMap.entries()) {
@@ -381,6 +436,34 @@ export async function refreshMarketIndex(
         rec,
         key,
         'MLD_UNDERLYING',
+        meta.label,
+        quote.price,
+        quote.date,
+        quote.high90d
+      );
+    }
+
+    for (const { meta, quote } of etfResults) {
+      if (!quote) continue;
+      const key = `ETF:${meta.ticker}`;
+      let rec = nextRecords[key];
+      if (quote.series.length > 0) {
+        for (const pt of quote.series) {
+          rec = upsertPricePoint(
+            rec,
+            key,
+            'ETF_NAV',
+            meta.label,
+            pt.price,
+            pt.date,
+            quote.high90d
+          );
+        }
+      }
+      nextRecords[key] = upsertPricePoint(
+        rec,
+        key,
+        'ETF_NAV',
         meta.label,
         quote.price,
         quote.date,
@@ -426,6 +509,29 @@ export function enrichOfferingsWithMarketData(offerings: Offering[]): Offering[]
           navChange1dPct: rec.change1dPct,
           navDrawdownFromHighPct: rec.drawdownFromHighPct,
           isDipOpportunity: rec.drawdownFromHighPct <= -3,
+        };
+      }
+    }
+
+    if (isEtfOffering(o)) {
+      const meta = ETF_TICKER_MAP[o.id];
+      const rec = meta ? index.records[`ETF:${meta.ticker}`] : undefined;
+      const price = rec?.latestPrice ?? meta?.baselinePrice ?? o.latestNav;
+      const drawdown =
+        rec?.drawdownFromHighPct ??
+        (meta
+          ? round2(((meta.baselinePrice - meta.baselineHigh) / meta.baselineHigh) * 100)
+          : undefined);
+      if (price !== undefined) {
+        return {
+          ...o,
+          latestNav: price,
+          navUpdatedAt: rec?.lastFetchedAt ?? index.lastFullSyncAt,
+          navChange1dPct: rec?.change1dPct ?? -0.25,
+          navDrawdownFromHighPct: drawdown,
+          underlyingTicker: meta?.ticker,
+          underlyingLabel: meta?.label,
+          isDipOpportunity: drawdown !== undefined ? drawdown <= -3 : false,
         };
       }
     }
@@ -478,6 +584,34 @@ export function getOfferingMarketHistory(offeringId: string, offerings: Offering
       subtitle: offering.amfiSchemeCode
         ? `AMFI Scheme #${offering.amfiSchemeCode} · Live Indexed NAV`
         : 'Trailing NAV Curve',
+      unitPrefix: '₹',
+      latestPrice: latest,
+      high90d: round4(high90d),
+      drawdownFromHighPct: drawdown,
+      isDipOpportunity: drawdown <= -3,
+      history,
+    };
+  }
+
+  if (isEtfOffering(offering)) {
+    const meta = ETF_TICKER_MAP[offering.id];
+    const key = meta ? `ETF:${meta.ticker}` : null;
+    const rec = key ? index.records[key] : undefined;
+    const latest = rec?.latestPrice ?? meta?.baselinePrice ?? offering.latestNav ?? 100;
+    const high90d = rec?.high90d ?? meta?.baselineHigh ?? latest * 1.04;
+    const history =
+      rec && rec.history.length >= 10
+        ? rec.history
+        : buildTrailingCurve(latest, -3.5, 45, meta?.ticker ?? offering.id, high90d);
+    const drawdown = high90d > 0 ? round2(((latest - high90d) / high90d) * 100) : 0;
+
+    return {
+      offeringId: offering.id,
+      kind: 'ETF_NAV' as const,
+      title: meta ? `${meta.label} (${meta.ticker})` : offering.name,
+      subtitle: meta
+        ? `Live NSE ETF Price / NAV Index · ${meta.ticker}`
+        : 'ETF Price / NAV History',
       unitPrefix: '₹',
       latestPrice: latest,
       high90d: round4(high90d),
