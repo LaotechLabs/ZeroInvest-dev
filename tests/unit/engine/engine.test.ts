@@ -328,6 +328,21 @@ describe('Module M1: ZeroInvest Financial & AI Engine', () => {
     const devTotal = devRes.plan.tiers.reduce((s, t) => s + t.allocatedInr, 0);
     expect(devTotal).toBe(500_000);
 
+    // 1c. ZEROINVEST_MODE='prod' allows live OpenRouter fetch, while 'dev' blocks it
+    const prevMode = process.env.ZEROINVEST_MODE;
+    try {
+      process.env.ZEROINVEST_MODE = 'dev';
+      const envDevRes = await enhancePlanWithOpenRouter(basePlan, SEED_OFFERINGS, undefined, {
+        apiKey: 'sk-or-v1-live-test-key',
+        fetchImpl: neverCalledFetch as unknown as typeof fetch,
+      });
+      expect(neverCalledFetch).not.toHaveBeenCalled();
+      expect(envDevRes.aiFallbackUsed).toBe(false);
+    } finally {
+      if (prevMode === undefined) delete process.env.ZEROINVEST_MODE;
+      else process.env.ZEROINVEST_MODE = prevMode;
+    }
+
     // 2. Valid mocked OpenRouter response
     const mockFetchOk = vi.fn().mockResolvedValue({
       ok: true,

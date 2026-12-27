@@ -23,14 +23,19 @@ export function hasLiveSupabaseConfig(): boolean {
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
-export function isOpenRouterDevMode(): boolean {
+export function getZeroInvestMode(): 'dev' | 'prod' {
+  const raw = process.env.ZEROINVEST_MODE?.trim().toLowerCase();
+  if (raw === 'prod' || raw === 'production') return 'prod';
+  if (raw === 'dev' || raw === 'development') return 'dev';
+  if (process.env.OPENROUTER_FORCE_LIVE === 'true') return 'prod';
   if (process.env.ZEROINVEST_DEV_MODE === 'true' || process.env.DISABLE_OPENROUTER === 'true') {
-    return true;
+    return 'dev';
   }
-  if (process.env.OPENROUTER_FORCE_LIVE === 'true') {
-    return false;
-  }
-  return process.env.NODE_ENV === 'development';
+  return process.env.NODE_ENV === 'development' ? 'dev' : 'prod';
+}
+
+export function isOpenRouterDevMode(): boolean {
+  return getZeroInvestMode() === 'dev';
 }
 
 export function getOpenRouterApiKey(): string | undefined {

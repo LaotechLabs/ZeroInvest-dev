@@ -989,6 +989,9 @@ function isPlaceholderApiKey(key?: string): boolean {
 
 function isDevModeActive(options?: OpenRouterEnhanceOptions): boolean {
   if (options?.devMode !== undefined) return options.devMode;
+  const mode = process.env.ZEROINVEST_MODE?.trim().toLowerCase();
+  if (mode === 'prod' || mode === 'production') return false;
+  if (mode === 'dev' || mode === 'development') return true;
   if (process.env.ZEROINVEST_DEV_MODE === 'true' || process.env.DISABLE_OPENROUTER === 'true') {
     return true;
   }
