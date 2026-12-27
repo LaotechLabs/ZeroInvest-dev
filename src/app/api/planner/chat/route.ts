@@ -223,20 +223,48 @@ function buildHeuristicReply(input: ChatRequest): {
     };
   }
 
-  if (userTurns.length === 1) {
+  if (userTurns.length >= 5) {
     return {
       reply:
-        `Thanks for sharing that—it really helps me tailor your safety cushion and timelines so you're never forced to sell an investment early. ` +
-        `One last question: instead of keeping everything in traditional bank fixed deposits (where interest is taxed every year), are you open to simple, safety-first options that grow steadily and defer tax until you withdraw? If there's anything else on your mind, let me know!`,
+        `Thank you for sharing all of those details—I now have complete clarity on your goals, safety cushion, and comfort level. I'm building your personalised ZeroInvest plan now!`,
       mode: 'heuristic',
       readyToBuild: true,
     };
   }
 
+  if (userTurns.length === 1) {
+    const firstMsg = userTurns[0]?.content.toLowerCase() ?? '';
+    const answeredBoth =
+      (firstMsg.includes('dependent') ||
+        firstMsg.includes('family') ||
+        firstMsg.includes('no') ||
+        firstMsg.includes('expense') ||
+        firstMsg.includes('liquid')) &&
+      (firstMsg.includes('payout') ||
+        firstMsg.includes('grow') ||
+        firstMsg.includes('steady') ||
+        firstMsg.includes('compound') ||
+        firstMsg.includes('tax'));
+    if (answeredBoth) {
+      return {
+        reply:
+          `That covers everything I needed—thank you! I have clarity on your family needs, near-term cash, and growth preference, so I'm building your personalised ZeroInvest plan now.`,
+        mode: 'heuristic',
+        readyToBuild: true,
+      };
+    }
+    return {
+      reply:
+        `Thanks for sharing that—it really helps me tailor your safety cushion and timelines so you're never forced to sell an investment early. ` +
+        `One last question: instead of keeping everything in traditional bank fixed deposits (where interest is taxed every year), are you open to simple, safety-first options that grow steadily and defer tax until you withdraw?`,
+      mode: 'heuristic',
+      readyToBuild: false,
+    };
+  }
+
   return {
     reply:
-      `Everything makes complete sense—I've factored in your emergency cushion, your ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}, and your personal comfort preferences. ` +
-      `Click "Build My ZeroInvest Plan" below whenever you're ready, and I'll lay out your step-by-step roadmap in plain English.`,
+      `Everything makes complete sense—I've factored in your emergency cushion, your ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}, and your personal comfort preferences. I'm building your personalised ZeroInvest plan now!`,
     mode: 'heuristic',
     readyToBuild: true,
   };
@@ -273,6 +301,7 @@ export async function POST(req: NextRequest) {
 
     try {
       const isPostPlan = Boolean(input.activePlan);
+      const userTurnsCount = input.messages.filter((m) => m.role === 'user').length;
       const systemPrompt = isPostPlan
         ? 'You are ZeroInvest’s warm, patient AI financial guide speaking to someone who is brand new to investing. ' +
           'The user already has an investment plan and may ask questions OR ask you to modify the plan (for example: pick investments or categories from the marketplace, make it safer, or shift money into growth). ' +
@@ -280,8 +309,9 @@ export async function POST(req: NextRequest) {
           'If the user asks for changes, populate planChanges using ONLY valid offering ids/types/partners from catalogSummary (remember: never pick PP_MLD or SINGLE_STOCK_MLD if isNri is true), AND write "reply" in simple, beginner-friendly English (90-140 words) explaining clearly what you changed and why. If it is just a question, set planChanges to null.'
         : 'You are ZeroInvest’s warm, patient AI financial guide speaking to someone who is brand new to investing. ' +
           'The user has shared their basic savings and life goals. ' +
-          'Explain briefly what you noticed about their safety cushion and ask 1-2 clear, everyday-English questions (such as family dependents, cash needed in the next 12 months, or whether they prefer monthly payouts vs letting savings grow quietly). ' +
-          'Avoid financial jargon and elaborate warmly (around 80-120 words) so a complete beginner feels confident.';
+          'Return STRICT JSON ONLY: {"reply": string, "hasFoundationalClarity": boolean}. ' +
+          'In "reply" (80-120 words, zero unexplained jargon): if this is the opening message (0 user turns), explain what you noticed about their safety cushion and ask 1-2 clear questions (dependents, cash needed in the next 12 months, monthly payouts vs quiet compounding). ' +
+          'Once the user has answered enough to give you foundational clarity on those points (or if userTurns >= 5), set "hasFoundationalClarity": true and warmly tell them you have everything you need and are building their personalised plan now.';
 
       const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -295,7 +325,7 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({
           model,
           temperature: 0.3,
-          ...(isPostPlan ? { response_format: { type: 'json_object' } } : {}),
+          response_format: { type: 'json_object' },
           messages: [
             {
               role: 'system',
@@ -369,11 +399,26 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      return NextResponse.json({
-        reply: aiText,
-        mode: 'openrouter' as const,
-        readyToBuild: input.messages.filter((m) => m.role === 'user').length >= 1,
-      });
+      try {
+        const parsedPre = JSON.parse(aiText) as {
+          reply?: string;
+          hasFoundationalClarity?: boolean;
+        };
+        const ready =
+          userTurnsCount >= 5 ||
+          (userTurnsCount >= 1 && Boolean(parsedPre.hasFoundationalClarity));
+        return NextResponse.json({
+          reply: parsedPre.reply?.trim() || aiText,
+          mode: 'openrouter' as const,
+          readyToBuild: ready,
+        });
+      } catch {
+        return NextResponse.json({
+          reply: aiText,
+          mode: 'openrouter' as const,
+          readyToBuild: userTurnsCount >= 5 || userTurnsCount >= 2,
+        });
+      }
     } finally {
       clearTimeout(timer);
     }

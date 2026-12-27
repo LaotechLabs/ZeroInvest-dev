@@ -329,6 +329,7 @@ export function PlannerWorkspace({
           const data = (await res.json()) as {
             reply: string;
             mode?: 'heuristic' | 'openrouter';
+            readyToBuild?: boolean;
             planChanges?: {
               summaryBullets?: string[];
               riskComfort?: 'CONSERVATIVE' | 'BALANCED' | 'GROWTH';
@@ -430,6 +431,13 @@ export function PlannerWorkspace({
               ...(appliedBullets.length > 0 ? { appliedChanges: appliedBullets } : {}),
             },
           ]);
+
+          const prePlanUserTurns = history.filter((m) => m.role === 'user').length;
+          if (!plan && (data.readyToBuild || prePlanUserTurns >= 5)) {
+            setTimeout(() => {
+              void runComputePlan(useAi);
+            }, 600);
+          }
           return;
         }
       } catch {
@@ -454,6 +462,11 @@ export function PlannerWorkspace({
           : `Thanks for sharing that—I have factored your comfort level into your safety cushion and ${goals.length} goal timeline${goals.length === 1 ? '' : 's'}. Click "Build My ZeroInvest Plan" below whenever you are ready, and I will explain every step in plain English!`;
       setChatMode('heuristic');
       setChatMessages([...history, { role: 'assistant', content: fallbackReply }]);
+      if (!plan && userCount >= 2) {
+        setTimeout(() => {
+          void runComputePlan(useAi);
+        }, 600);
+      }
     },
     [client, goals, incomeBracket, monthlyExpensesInr, offerings, plan, preferences, profile, useAi]
   );
