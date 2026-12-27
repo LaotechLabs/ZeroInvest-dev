@@ -898,10 +898,10 @@ export function PlannerWorkspace({
                   <div className="mt-6 rounded-2xl border border-warning/30 bg-warning/5 p-4">
                     <label className="block">
                       <span className="text-sm font-semibold text-royal">
-                        Would you like a small slice aimed at higher long-term growth?
+                        Would you like a small slice aimed at higher long-term growth with much higher risk?
                       </span>
                       <p className="mt-0.5 text-xs leading-relaxed text-ink-body">
-                        For goals 5+ years away, putting a small slice into higher-growth ideas can help your wealth grow faster — though it can dip temporarily in bad market years.
+                        For goals 5+ years away, putting a small slice into higher-growth ideas can help your wealth grow faster (25%+ annually — and can dip by 30% in the worst of situations).
                       </p>
                       <select
                         aria-label="Long-Term Growth Boost"
