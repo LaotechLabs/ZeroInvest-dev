@@ -98,11 +98,18 @@ const TIER_SHOWCASE: Record<TierId, TierShowcaseDetail> = {
   },
 };
 
-const TRUST_SIGNALS = [
-  { value: '195', label: 'Vetted offerings across 11 categories' },
-  { value: '₹1,000', label: 'Starting ticket via Centricity & NJ MFs' },
-  { value: '₹775 Cr+', label: 'Northern Arc AUM (0 defaults since Jan 2019)' },
-  { value: 'Private', label: 'Default report sharing & 1-on-1 Cal.id handoff' },
+const VERIFIED_PARTNERS = [
+  { name: 'Abans Investment Managers', src: '/partners/abans.png', width: 247, height: 86 },
+  { name: 'Dezerv', src: '/partners/dezerv.png', width: 247, height: 56 },
+  { name: 'Northern Arc', src: '/partners/northern-arc.png', width: 247, height: 153 },
+  { name: 'Neo', src: '/partners/neo.png', width: 246, height: 99 },
+  { name: 'Centricity', src: '/partners/centricity.png', width: 247, height: 68 },
+  { name: 'Jio BlackRock', src: '/partners/jioblackrock.png', width: 246, height: 64 },
+  { name: 'Motilal Oswal', src: '/partners/motilal-oswal.png', width: 247, height: 134 },
+  { name: 'Alchemy Capital', src: '/partners/alchemy.png', width: 247, height: 66 },
+  { name: 'NJ Asset Management', src: '/partners/nj-amc.png', width: 247, height: 76 },
+  { name: 'ITUS Capital', src: '/partners/itus-capital.png', width: 248, height: 98 },
+  { name: 'Aionios Alpha', src: '/partners/aionios-alpha.png', width: 247, height: 154 },
 ] as const;
 
 const OBJECTION_FAQS = [
@@ -199,17 +206,30 @@ export default function HomePage() {
           />
         </div>
 
-        {/* 2. VERIFIED PROOF STRIP */}
-        <section className="mx-auto mt-8 max-w-page px-4 sm:px-8" aria-label="Platform highlights">
-          <div className="grid grid-cols-2 gap-4 rounded-card border border-hairline bg-soft p-5 sm:grid-cols-4 sm:p-6">
-            {TRUST_SIGNALS.map((item) => (
-              <div key={item.label} className="px-2">
-                <p className="font-mono text-xl font-bold tabular-nums text-royal sm:text-2xl">
-                  {item.value}
-                </p>
-                <p className="mt-1 text-xs leading-snug text-ink-body">{item.label}</p>
-              </div>
-            ))}
+        {/* 2. VERIFIED PARTNERS STRIP */}
+        <section className="mx-auto mt-8 max-w-page px-4 sm:px-8" aria-label="Verified partners">
+          <div className="flex flex-col gap-4 rounded-card border border-hairline bg-white px-5 py-5 shadow-zen-light sm:px-7 sm:py-6 xl:flex-row xl:items-center xl:gap-6">
+            <span className="shrink-0 text-[11px] font-medium uppercase tracking-eyebrow text-ink-muted">
+              Verified Partners
+            </span>
+            <div className="flex flex-1 flex-wrap items-center justify-center gap-x-5 gap-y-4 sm:gap-x-6 xl:justify-between">
+              {VERIFIED_PARTNERS.map((partner) => (
+                <div
+                  key={partner.name}
+                  className="flex h-10 items-center justify-center"
+                  title={partner.name}
+                >
+                  <img
+                    src={partner.src}
+                    alt={partner.name}
+                    width={partner.width}
+                    height={partner.height}
+                    className="max-h-9 w-auto max-w-[92px] object-contain sm:max-w-[100px]"
+                    loading="lazy"
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
