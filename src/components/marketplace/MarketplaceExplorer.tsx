@@ -114,6 +114,13 @@ export function MarketplaceExplorer({
   const [showPrefDrawer, setShowPrefDrawer] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
 
+  // Default to Cards on mobile/handheld (< 768px) and Table on tablet/laptop/desktop (>= 768px)
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setViewMode('cards');
+    }
+  }, []);
+
   const [filters, setFilters] = useState<MarketplaceFilters>(() => ({
     ...DEFAULT_MARKETPLACE_FILTERS,
     tier: activePlannerTier ?? 'ALL',
@@ -633,7 +640,6 @@ export function MarketplaceExplorer({
                     showAdvancedFilters ||
                       filters.risk !== 'ALL' ||
                       filters.lockinPreset !== 'ANY' ||
-                      filters.instrumentType !== 'ALL' ||
                       filters.partner !== 'ALL'
                       ? 'border-plum/40 bg-mist text-plum'
                       : 'border-hairline-md bg-white text-ink-body hover:border-plum'
@@ -662,73 +668,86 @@ export function MarketplaceExplorer({
               </div>
             </div>
 
-            {/* Row 2: Money's Job (Goal & Horizon) Pills */}
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Money&apos;s Job:
-              </span>
-              {(
-                [
-                  { value: 'ALL', label: 'All Buckets' },
-                  { value: 1, label: 'The Vault (Protect Basics)' },
-                  { value: 2, label: 'Steady Cruise (Beat Inflation)' },
-                  { value: 3, label: 'Growth Turbo (Grow Surplus)' },
-                ] as const
-              ).map((t) => {
-                const active = filters.tier === t.value;
-                return (
-                  <button
-                    key={String(t.value)}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setFilters((prev) => ({ ...prev, tier: t.value }))}
-                    className={clsx(
-                      'rounded-full px-4 py-1.5 text-xs font-medium transition',
-                      active
-                        ? 'bg-plum text-white shadow-sm'
-                        : 'border border-hairline-md bg-white text-ink-body hover:border-plum hover:text-royal'
-                    )}
+            {/* Row 2: Ticket Size Presets & Default Instrument Type Filter */}
+            <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Ticket Size:
+                </span>
+                {TICKET_PRESET_OPTIONS.map((opt) => {
+                  const active = filters.ticketPreset === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setFilters((prev) => ({
+                          ...prev,
+                          ticketPreset: opt.value as TicketPreset,
+                        }))
+                      }
+                      className={clsx(
+                        'rounded-full px-3.5 py-1.5 text-xs font-medium transition',
+                        active
+                          ? 'bg-plum text-white shadow-sm'
+                          : 'border border-hairline-md bg-white text-ink-body hover:border-plum hover:text-royal'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="w-full shrink-0 lg:w-72">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="filter-instrument-type"
+                    className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
                   >
-                    {t.label}
-                  </button>
-                );
-              })}
+                    Instrument Type
+                  </label>
+                  {filters.instrumentType !== 'ALL' ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleTogglePreferCategory(filters.instrumentType as InstrumentType)
+                      }
+                      className="text-[11px] font-semibold text-plum hover:underline"
+                    >
+                      {preferences.preferredInstrumentTypes.includes(
+                        filters.instrumentType as InstrumentType
+                      )
+                        ? '★ Preferred'
+                        : '+ Prefer Type'}
+                    </button>
+                  ) : null}
+                </div>
+                <select
+                  id="filter-instrument-type"
+                  value={filters.instrumentType}
+                  onChange={(e) =>
+                    setFilters((prev) => ({
+                      ...prev,
+                      instrumentType: e.target.value as 'ALL' | InstrumentType,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2 text-xs font-medium text-ink focus:border-plum focus:outline-none"
+                >
+                  <option value="ALL">All 11 Instrument Categories</option>
+                  {ALL_INSTRUMENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {INSTRUMENT_FRIENDLY_META[type].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            {/* Row 3: Ticket Size Presets */}
-            <div className="mt-3.5 flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Ticket Size:
-              </span>
-              {TICKET_PRESET_OPTIONS.map((opt) => {
-                const active = filters.ticketPreset === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        ticketPreset: opt.value as TicketPreset,
-                      }))
-                    }
-                    className={clsx(
-                      'rounded-full px-3.5 py-1.5 text-xs font-medium transition',
-                      active
-                        ? 'bg-plum text-white shadow-sm'
-                        : 'border border-hairline-md bg-white text-ink-body hover:border-plum hover:text-royal'
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Row 4: Progressive Disclosure — Secondary Filters (Risk, Lock-in, Instrument Type, Partner) */}
+            {/* Row 3: Progressive Disclosure — Secondary Filters (Risk, Lock-in, Partner) */}
             {showAdvancedFilters ? (
-            <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
               <div>
                 <label
                   htmlFor="filter-risk-level"
@@ -776,50 +795,6 @@ export function MarketplaceExplorer({
                   {LOCKIN_PRESET_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="filter-instrument-type"
-                    className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted"
-                  >
-                    Instrument Type (All 11)
-                  </label>
-                  {filters.instrumentType !== 'ALL' ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleTogglePreferCategory(filters.instrumentType as InstrumentType)
-                      }
-                      className="text-[11px] font-semibold text-plum hover:underline"
-                    >
-                      {preferences.preferredInstrumentTypes.includes(
-                        filters.instrumentType as InstrumentType
-                      )
-                        ? '★ Preferred'
-                        : '+ Prefer Type'}
-                    </button>
-                  ) : null}
-                </div>
-                <select
-                  id="filter-instrument-type"
-                  value={filters.instrumentType}
-                  onChange={(e) =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      instrumentType: e.target.value as 'ALL' | InstrumentType,
-                    }))
-                  }
-                  className="mt-1 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-xs font-medium text-ink focus:border-plum focus:outline-none"
-                >
-                  <option value="ALL">All 11 Instrument Categories</option>
-                  {ALL_INSTRUMENT_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {INSTRUMENT_FRIENDLY_META[type].label}
                     </option>
                   ))}
                 </select>

@@ -47,11 +47,11 @@ export const TICKET_PRESET_OPTIONS: Array<{
   label: string;
 }> = [
   { value: 'ALL', label: 'All Tickets' },
-  { value: 'UNDER_1L', label: 'Under ₹1 Lakh (MFs & ETFs)' },
-  { value: 'UP_TO_1L', label: 'Up to ₹1 Lakh (MLDs & MFs)' },
-  { value: 'UP_TO_10L', label: 'Up to ₹10 Lakh (SIFs+)' },
-  { value: 'UP_TO_50L', label: 'Up to ₹50 Lakh (PMS+)' },
-  { value: 'INSTITUTIONAL_1CR', label: '₹1 Crore+ Institutional' },
+  { value: 'UNDER_1L', label: 'Under ₹1 Lakh' },
+  { value: 'UP_TO_1L', label: 'Up to ₹1 Lakh' },
+  { value: 'UP_TO_10L', label: 'Up to ₹10 Lakh' },
+  { value: 'UP_TO_50L', label: 'Up to ₹50 Lakh' },
+  { value: 'INSTITUTIONAL_1CR', label: '₹1 Crore+' },
 ];
 
 export const LOCKIN_PRESET_OPTIONS: Array<{
@@ -111,6 +111,10 @@ export function getEffectiveInrTicket(offering: Offering): number {
 
 export function matchesTicketPreset(offering: Offering, preset: TicketPreset): boolean {
   if (preset === 'ALL') return true;
+  // MLDs show up across all Ticket Size categories
+  if (offering.instrumentType === 'PP_MLD' || offering.instrumentType === 'SINGLE_STOCK_MLD') {
+    return true;
+  }
   const inrTicket = getEffectiveInrTicket(offering);
   switch (preset) {
     case 'UNDER_1L':

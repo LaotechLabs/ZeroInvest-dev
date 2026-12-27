@@ -236,6 +236,34 @@ export function ReportView({
         </DataCard>
       ) : null}
 
+      {/* Instrument & Ticket-Size Plain-English Guide */}
+      <DataCard variant="soft" data-testid="report-instrument-guide">
+        <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
+          INSTRUMENT & TICKET-SIZE GUIDE
+        </p>
+        <h2 className="mt-1 font-heading text-lg font-extrabold text-royal">
+          How each instrument type fits your ticket size
+        </h2>
+        <div className="mt-3 grid gap-3 text-xs leading-relaxed text-ink-body sm:grid-cols-2">
+          <p>
+            <strong className="text-ink-dark">Under ₹1 Lakh (Mutual Funds &amp; ETFs):</strong>{' '}
+            Daily liquidity with low minimums (₹1,000–₹5,000) for emergency reserves, steady debt, or index exposure.
+          </p>
+          <p>
+            <strong className="text-ink-dark">₹1 Lakh – ₹25 Lakh (PP-MLDs &amp; Social Impact):</strong>{' '}
+            Structured Principal-Protected MLDs (for Resident Indians) and Northern Arc Social Impact fixed-income sleeves.
+          </p>
+          <p>
+            <strong className="text-ink-dark">₹10 Lakh+ (SIFs · ₹1 L if Accredited):</strong>{' '}
+            Specialised Investment Funds combining hedged long-short downside smoothing with 12.5% LTCG tax efficiency.
+          </p>
+          <p>
+            <strong className="text-ink-dark">₹50 Lakh – ₹1 Crore+ (PMS &amp; AIFs):</strong>{' '}
+            Institutional private credit, real assets, and concentrated equity mandates for long-term wealth compounding.
+          </p>
+        </div>
+      </DataCard>
+
       {/* Section 1: Life Goals Breakdown */}
       <DataCard variant="elevated">
         <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">

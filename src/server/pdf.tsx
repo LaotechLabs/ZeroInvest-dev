@@ -245,6 +245,20 @@ export function ZeroInvestPdfDocument({
           </View>
         ) : null}
 
+        {/* Instrument & Ticket-Size Plain-English Guide */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Instrument & Ticket-Size Guide</Text>
+          <Text style={{ fontSize: 8.5, lineHeight: 1.4, color: '#3F3457', marginBottom: 3 }}>
+            Under INR 1 L (Mutual Funds & ETFs): Daily liquidity starting from INR 1,000-5,000 for safety reserves and index exposure.
+          </Text>
+          <Text style={{ fontSize: 8.5, lineHeight: 1.4, color: '#3F3457', marginBottom: 3 }}>
+            INR 1 L - INR 25 L (PP-MLDs & Social Impact): Principal-Protected MLDs (Resident Indians only) and Northern Arc Social Impact debt.
+          </Text>
+          <Text style={{ fontSize: 8.5, lineHeight: 1.4, color: '#3F3457', marginBottom: 3 }}>
+            INR 10 L+ (SIFs, INR 1 L if Accredited) & INR 50 L - 1 Cr+ (PMS & AIFs): Hedged long-short funds and institutional mandates.
+          </Text>
+        </View>
+
         {/* Life Goals Breakdown Table */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>1. Inflation-Adjusted Life Goals</Text>

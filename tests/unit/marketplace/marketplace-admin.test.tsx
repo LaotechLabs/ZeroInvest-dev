@@ -40,10 +40,17 @@ describe('Module M4: Open Marketplace, Comparison & Admin UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Table$/i }));
     expect(screen.getByTestId('marketplace-offering-table')).toBeInTheDocument();
 
-    // Filter Under ₹1 Lakh (MFs & ETFs)
-    fireEvent.click(screen.getByRole('button', { name: /Under ₹1 Lakh \(MFs & ETFs\)/i }));
+    // Instrument Type filter is present by default and Money's Job filter is removed
+    expect(screen.getByLabelText(/Instrument Type/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Money's Job:/i)).not.toBeInTheDocument();
+
+    // Filter Under ₹1 Lakh — includes sub-₹1L Mutual Funds AND MLDs across all ticket categories
+    fireEvent.click(screen.getByRole('button', { name: /^Under ₹1 Lakh$/i }));
     await waitFor(() => {
       expect(screen.getByText(/HDFC Liquid Fund/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Abans Dual Advantage PP-MLD \(Series 175\)/i)
+      ).toBeInTheDocument();
       expect(
         screen.queryByText(/Northern Arc Money Market Alpha Fund/i)
       ).not.toBeInTheDocument();

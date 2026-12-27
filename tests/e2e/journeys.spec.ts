@@ -13,8 +13,8 @@ test.describe('ZeroInvest Platform — UEP Journeys 1–4', () => {
       page.getByRole('button', { name: /Beat Bank FDs Safely/i })
     ).toBeVisible();
 
-    // 2. Filter Under ₹1 Lakh MFs
-    await page.getByRole('button', { name: /Under ₹1 Lakh \(MFs & ETFs\)/i }).click();
+    // 2. Filter Under ₹1 Lakh (includes MFs & MLDs)
+    await page.getByRole('button', { name: /^Under ₹1 Lakh$/i }).click();
     await expect(page.getByText(/HDFC Liquid Fund/i).first()).toBeVisible();
 
     // 3. Combine with Social Impact Priority -> 0-match helpful recovery
