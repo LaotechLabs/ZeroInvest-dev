@@ -60,12 +60,14 @@ export function getDefaultCalIdUrl(): string {
   return process.env.DEFAULT_CAL_ID_URL || 'https://cal.id/divyam/discovery-call';
 }
 
+export const PRIMARY_ADMIN_EMAIL = 'divyam096@gmail.com';
+
 export function getAdminEmails(): Set<string> {
-  const raw = process.env.ADMIN_EMAILS || 'divyam096@gmail.com,malay.k.shah@gmail.com';
+  const raw = process.env.ADMIN_EMAILS || PRIMARY_ADMIN_EMAIL;
   const emails = raw
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  emails.push('divyam096@gmail.com', 'malay.k.shah@gmail.com');
+  emails.push(PRIMARY_ADMIN_EMAIL);
   return new Set(emails);
 }

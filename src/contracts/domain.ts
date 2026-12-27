@@ -292,6 +292,7 @@ export const PlatformSettingsSchema = z.object({
   socialImpactPriorityEnabled: z.boolean(),
   socialImpactTieBreakerPct: z.number().min(0).max(0.05),
   defaultCalIdUrl: z.string().url(),
+  adminEmails: z.array(z.string().email()).optional(),
   updatedAt: z.string(),
 });
 export type PlatformSettings = z.infer<typeof PlatformSettingsSchema>;

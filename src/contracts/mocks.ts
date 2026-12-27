@@ -1356,6 +1356,7 @@ export const SEED_PLATFORM_SETTINGS: PlatformSettings = {
   socialImpactPriorityEnabled: true,
   socialImpactTieBreakerPct: 0.005,
   defaultCalIdUrl: 'https://cal.id/divyam/discovery-call',
+  adminEmails: ['divyam096@gmail.com'],
   updatedAt: '2026-12-27T00:00:00.000Z',
 };
 
@@ -1733,7 +1734,7 @@ function buildMockPlan(
 // ============================================================================
 // IN-MEMORY MOCK CLIENT (Wave 1 Isolation & Unit/Component Tests)
 // ============================================================================
-const ADMIN_EMAIL_SET = new Set(['divyam096@gmail.com', 'malay.k.shah@gmail.com', 'admin@zeroinvest.in']);
+const PRIMARY_MOCK_ADMIN_EMAIL = 'divyam096@gmail.com';
 
 export function createMockPlatformClient(): PlatformApiClient {
   let offerings = [...SEED_OFFERINGS];
@@ -1798,11 +1799,15 @@ export function createMockPlatformClient(): PlatformApiClient {
           status: 400,
         });
       }
+      const dynamicAdmins = new Set<string>([
+        PRIMARY_MOCK_ADMIN_EMAIL,
+        ...(settings.adminEmails ?? []).map((e) => e.trim().toLowerCase()),
+      ]);
       const nextSession: AuthUserSession = {
         id: `user-${normalized.replace(/[^a-z0-9]/g, '-')}`,
         email: normalized,
         name: name?.trim() || normalized.split('@')[0],
-        isAdmin: ADMIN_EMAIL_SET.has(normalized),
+        isAdmin: dynamicAdmins.has(normalized),
       };
       session = nextSession;
       if (typeof window !== 'undefined') {
@@ -2161,9 +2166,18 @@ export function createMockPlatformClient(): PlatformApiClient {
 
     async adminUpdateSettings(input: UpdatePlatformSettingsRequest): Promise<PlatformSettings> {
       requireAdmin();
+      const nextAdminEmails = input.adminEmails
+        ? Array.from(
+            new Set([
+              PRIMARY_MOCK_ADMIN_EMAIL,
+              ...input.adminEmails.map((e) => e.trim().toLowerCase()).filter(Boolean),
+            ])
+          )
+        : settings.adminEmails ?? [PRIMARY_MOCK_ADMIN_EMAIL];
       settings = {
         ...settings,
         ...input,
+        adminEmails: nextAdminEmails,
         updatedAt: new Date().toISOString(),
       };
       notifyMockState();

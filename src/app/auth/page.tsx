@@ -33,10 +33,6 @@ import {
   PillButton,
 } from '@/components/ui';
 
-const SHOW_DEMO_PROFILES =
-  process.env.NODE_ENV !== 'production' ||
-  process.env.NEXT_PUBLIC_ENABLE_DEMO_PROFILES === 'true';
-
 function GoogleLogoIcon() {
   return (
     <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -66,30 +62,6 @@ function sanitizeNextPath(raw: string | null): string {
   }
   return raw;
 }
-
-const DEMO_PROFILES = [
-  {
-    id: 'saver',
-    label: 'Everyday Saver',
-    subtitle: '< ₹1L–₹25L · MFs & PP-MLDs',
-    email: 'saver@zeroinvest.in',
-    name: 'Aarav Sharma',
-  },
-  {
-    id: 'hni',
-    label: 'HNI Investor',
-    subtitle: '₹1 Cr+ · MLDs, Northern Arc & PMS',
-    email: 'hni@zeroinvest.in',
-    name: 'Meera Kapoor',
-  },
-  {
-    id: 'admin',
-    label: 'Admin (divyam096@gmail.com)',
-    subtitle: 'Advisor & Platform Config',
-    email: 'divyam096@gmail.com',
-    name: 'Divyam Malay Shah',
-  },
-] as const;
 
 function AuthGateContent() {
   const router = useRouter();
@@ -276,15 +248,6 @@ function AuthGateContent() {
     } finally {
       setLoadingAction(null);
     }
-  };
-
-  const handleDemoPill = async (demo: (typeof DEMO_PROFILES)[number]) => {
-    const client = getPlatformClient();
-    setEmail(demo.email);
-    setName(demo.name);
-    await completeSignIn(`demo-${demo.id}`, () =>
-      client.signInWithEmail(demo.email, demo.name)
-    );
   };
 
   return (
@@ -566,40 +529,6 @@ function AuthGateContent() {
                 </PillButton>
               </form>
             )}
-
-            {/* Quick One-Click Demo Pills — Dev / Preview Only (Hidden in Production) */}
-            {SHOW_DEMO_PROFILES ? (
-              <div className="mt-8 rounded-2xl border border-hairline bg-soft p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  Instant One-Click Demo Profiles (Dev Only)
-                </p>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Jump straight in with a pre-configured role while developing locally (hidden in production):
-                </p>
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
-                  {DEMO_PROFILES.map((demo) => {
-                    const isBusy = loadingAction === `demo-${demo.id}`;
-                    return (
-                      <button
-                        key={demo.id}
-                        type="button"
-                        disabled={loadingAction !== null}
-                        onClick={() => void handleDemoPill(demo)}
-                        className="flex flex-col items-start rounded-2xl border border-hairline-md bg-white px-3.5 py-2.5 text-left transition hover:border-plum hover:bg-mist disabled:opacity-50"
-                      >
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-royal">
-                          {isBusy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin text-plum stroke-[1.5]" />
-                          ) : null}
-                          <span>{demo.label}</span>
-                        </span>
-                        <span className="mt-0.5 text-[11px] text-ink-muted">{demo.subtitle}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
           </DataCard>
         </div>
       </div>

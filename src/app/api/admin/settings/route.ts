@@ -5,16 +5,16 @@ import {
 } from '@/contracts/api';
 import {
   handleRouteError,
-  repoGetSettings,
+  repoGetSettingsAsync,
   repoUpdateOfferingFlags,
-  repoUpdateSettings,
+  repoUpdateSettingsAsync,
   requireAdminSession,
 } from '@/server/repository';
 
 export async function GET(req: NextRequest) {
   try {
     await requireAdminSession(req);
-    return NextResponse.json({ settings: repoGetSettings() });
+    return NextResponse.json({ settings: await repoGetSettingsAsync() });
   } catch (err) {
     return handleRouteError(err);
   }
@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest) {
         { status: 400 }
       );
     }
-    return NextResponse.json({ settings: repoUpdateSettings(parsed.data) });
+    return NextResponse.json({ settings: await repoUpdateSettingsAsync(parsed.data) });
   } catch (err) {
     return handleRouteError(err);
   }

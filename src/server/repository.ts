@@ -37,6 +37,7 @@ import {
   getSupabaseServiceRoleKey,
   getSupabaseUrl,
   hasLiveSupabaseConfig,
+  PRIMARY_ADMIN_EMAIL,
 } from './env';
 
 export const SESSION_COOKIE_NAME = 'zi_session';
@@ -140,15 +141,49 @@ export function isDemoAuthAllowed(): boolean {
   );
 }
 
+export function normalizeAdminEmails(list?: string[] | null): string[] {
+  const merged = new Set<string>([PRIMARY_ADMIN_EMAIL]);
+  for (const email of getAdminEmails()) {
+    merged.add(email.trim().toLowerCase());
+  }
+  for (const raw of list ?? []) {
+    const cleaned = raw.trim().toLowerCase();
+    if (cleaned && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      merged.add(cleaned);
+    }
+  }
+  return Array.from(merged);
+}
+
+export async function isAdminEmailAsync(email: string): Promise<boolean> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  if (normalized === PRIMARY_ADMIN_EMAIL || getAdminEmails().has(normalized)) {
+    return true;
+  }
+  const settings = await repoGetSettingsAsync();
+  const list = settings.adminEmails ?? [PRIMARY_ADMIN_EMAIL];
+  return list.some((e) => e.trim().toLowerCase() === normalized);
+}
+
 export async function getRequestSession(req: NextRequest): Promise<AuthUserSession | null> {
   const verified = await getVerifiedSupabaseSession(req);
   if (verified) {
-    return verified;
+    return {
+      ...verified,
+      isAdmin: await isAdminEmailAsync(verified.email),
+    };
   }
   if (isDemoAuthAllowed()) {
     const cookieVal = req.cookies.get(SESSION_COOKIE_NAME)?.value;
     if (cookieVal) {
-      return decodeSessionCookie(cookieVal);
+      const decoded = decodeSessionCookie(cookieVal);
+      if (decoded) {
+        return {
+          ...decoded,
+          isAdmin: await isAdminEmailAsync(decoded.email),
+        };
+      }
     }
   }
   return null;
@@ -596,17 +631,93 @@ export function repoAdminDeleteRepresentative(id: string): void {
 }
 
 export function repoGetSettings(): PlatformSettings {
-  return { ...getServerStore().settings };
+  const current = getServerStore().settings;
+  return {
+    ...current,
+    adminEmails: normalizeAdminEmails(current.adminEmails),
+  };
+}
+
+export async function repoGetSettingsAsync(): Promise<PlatformSettings> {
+  const store = getServerStore();
+  const supabase = getSupabaseAdminClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('platform_settings')
+        .select(
+          'default_inflation_rate, social_impact_priority_enabled, social_impact_tie_breaker_pct, default_cal_id_url, admin_emails, updated_at'
+        )
+        .eq('id', 1)
+        .maybeSingle();
+
+      if (!error && data) {
+        const synced: PlatformSettings = {
+          defaultInflationRate: Number(data.default_inflation_rate ?? store.settings.defaultInflationRate),
+          socialImpactPriorityEnabled: Boolean(
+            data.social_impact_priority_enabled ?? store.settings.socialImpactPriorityEnabled
+          ),
+          socialImpactTieBreakerPct: Number(
+            data.social_impact_tie_breaker_pct ?? store.settings.socialImpactTieBreakerPct
+          ),
+          defaultCalIdUrl: String(data.default_cal_id_url ?? store.settings.defaultCalIdUrl),
+          adminEmails: normalizeAdminEmails(
+            Array.isArray(data.admin_emails) ? (data.admin_emails as string[]) : undefined
+          ),
+          updatedAt: String(data.updated_at ?? store.settings.updatedAt),
+        };
+        store.settings = synced;
+        return { ...synced };
+      }
+    } catch {
+      // Fall back to in-memory settings
+    }
+  }
+  return repoGetSettings();
 }
 
 export function repoUpdateSettings(input: UpdatePlatformSettingsRequest): PlatformSettings {
   const store = getServerStore();
+  const nextAdminEmails =
+    input.adminEmails !== undefined
+      ? normalizeAdminEmails(input.adminEmails)
+      : normalizeAdminEmails(store.settings.adminEmails);
+
   store.settings = {
     ...store.settings,
     ...input,
+    adminEmails: nextAdminEmails,
     updatedAt: new Date().toISOString(),
   };
   return { ...store.settings };
+}
+
+export async function repoUpdateSettingsAsync(
+  input: UpdatePlatformSettingsRequest
+): Promise<PlatformSettings> {
+  const updated = repoUpdateSettings(input);
+  const supabase = getSupabaseAdminClient();
+  if (supabase) {
+    try {
+      await supabase
+        .from('platform_settings')
+        .upsert(
+          {
+            id: 1,
+            default_inflation_rate: updated.defaultInflationRate,
+            social_impact_priority_enabled: updated.socialImpactPriorityEnabled,
+            social_impact_tie_breaker_pct: updated.socialImpactTieBreakerPct,
+            default_cal_id_url: updated.defaultCalIdUrl,
+            admin_emails: updated.adminEmails ?? [PRIMARY_ADMIN_EMAIL],
+            updated_at: updated.updatedAt,
+          },
+          { onConflict: 'id' }
+        );
+    } catch {
+      // Non-fatal in-memory cache already updated
+    }
+  }
+  return updated;
 }
 
 export function repoUpdateOfferingFlags(input: AdminToggleOfferingRequest): Offering {

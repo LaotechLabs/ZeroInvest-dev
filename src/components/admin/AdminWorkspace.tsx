@@ -70,6 +70,12 @@ export function AdminWorkspace({ client: providedClient }: AdminWorkspaceProps) 
   const [socialImpactEnabled, setSocialImpactEnabled] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
 
+  // Admin Access Management state
+  const [adminEmails, setAdminEmails] = useState<string[]>(['divyam096@gmail.com']);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [adminEmailError, setAdminEmailError] = useState<string | null>(null);
+  const [savingAdmins, setSavingAdmins] = useState(false);
+
   const flashSuccess = (msg: string) => {
     setSuccessMsg(msg);
     setErrorMsg(null);
@@ -97,6 +103,11 @@ export function AdminWorkspace({ client: providedClient }: AdminWorkspaceProps) 
       setInflationPct(String(Math.round(platformSettings.defaultInflationRate * 1000) / 10));
       setDefaultCalUrl(platformSettings.defaultCalIdUrl);
       setSocialImpactEnabled(platformSettings.socialImpactPriorityEnabled);
+      setAdminEmails(
+        platformSettings.adminEmails && platformSettings.adminEmails.length > 0
+          ? platformSettings.adminEmails
+          : ['divyam096@gmail.com']
+      );
       setOfferings(catalogRes.offerings);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load admin configuration.');
@@ -257,6 +268,56 @@ export function AdminWorkspace({ client: providedClient }: AdminWorkspaceProps) 
       setErrorMsg(err instanceof Error ? err.message : 'Unable to save settings.');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleAddAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdminEmailError(null);
+    const normalized = newAdminEmail.trim().toLowerCase();
+    if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+      setAdminEmailError('Enter a valid email address (for example, partner@domain.com).');
+      return;
+    }
+    if (adminEmails.some((addr) => addr.toLowerCase() === normalized)) {
+      setAdminEmailError(`${normalized} is already an admin.`);
+      return;
+    }
+    setSavingAdmins(true);
+    try {
+      const updated = await client.adminUpdateSettings({
+        adminEmails: [...adminEmails, normalized],
+      });
+      setSettings(updated);
+      setAdminEmails(updated.adminEmails ?? [...adminEmails, normalized]);
+      setNewAdminEmail('');
+      flashSuccess(`Added ${normalized} as an admin.`);
+    } catch (err) {
+      setAdminEmailError(err instanceof Error ? err.message : 'Unable to add admin.');
+    } finally {
+      setSavingAdmins(false);
+    }
+  };
+
+  const handleRemoveAdmin = async (emailToRemove: string) => {
+    const normalized = emailToRemove.toLowerCase();
+    if (normalized === 'divyam096@gmail.com') {
+      return;
+    }
+    setAdminEmailError(null);
+    setSavingAdmins(true);
+    try {
+      const nextList = adminEmails.filter((addr) => addr.toLowerCase() !== normalized);
+      const updated = await client.adminUpdateSettings({
+        adminEmails: nextList,
+      });
+      setSettings(updated);
+      setAdminEmails(updated.adminEmails ?? nextList);
+      flashSuccess(`Removed admin access for ${normalized}.`);
+    } catch (err) {
+      setAdminEmailError(err instanceof Error ? err.message : 'Unable to remove admin.');
+    } finally {
+      setSavingAdmins(false);
     }
   };
 
@@ -668,6 +729,94 @@ export function AdminWorkspace({ client: providedClient }: AdminWorkspaceProps) 
                     {savingSettings ? 'Saving Defaults...' : 'Save Global Defaults'}
                   </PillButton>
                 </div>
+              </form>
+            </DataCard>
+          </section>
+
+          {/* SECTION B2: ADMIN ACCESS MANAGEMENT */}
+          <section className="mt-8" aria-labelledby="admin-access-heading">
+            <DataCard variant="elevated">
+              <div className="flex items-center gap-2">
+                <Shield className="h-5 w-5 text-plum stroke-[1.5]" />
+                <h2 id="admin-access-heading" className="font-heading text-2xl font-extrabold text-royal">
+                  Admin Access Management
+                </h2>
+              </div>
+              <p className="mt-1.5 text-sm text-ink-body">
+                Only listed emails can access this Admin Dashboard.{' '}
+                <strong className="text-royal">divyam096@gmail.com</strong> is the primary admin and cannot be removed.
+              </p>
+
+              {adminEmailError ? (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-center gap-2 rounded-2xl border border-negative/30 bg-negative/10 px-4 py-2.5 text-xs font-medium text-negative"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 stroke-[1.5]" />
+                  <span>{adminEmailError}</span>
+                </div>
+              ) : null}
+
+              <ul className="mt-5 divide-y divide-hairline rounded-2xl border border-hairline bg-soft">
+                {adminEmails.map((addr) => {
+                  const isPrimary = addr.toLowerCase() === 'divyam096@gmail.com';
+                  return (
+                    <li
+                      key={addr}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono text-xs font-semibold text-ink sm:text-sm">
+                          {addr}
+                        </span>
+                        {isPrimary ? (
+                          <Badge tone="plum">Primary Admin</Badge>
+                        ) : (
+                          <Badge tone="neutral">Admin</Badge>
+                        )}
+                      </div>
+                      {!isPrimary ? (
+                        <button
+                          type="button"
+                          disabled={savingAdmins}
+                          onClick={() => void handleRemoveAdmin(addr)}
+                          className="inline-flex items-center gap-1 rounded-full border border-negative/25 bg-white px-3 py-1 text-xs font-medium text-negative transition hover:bg-negative/10 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 stroke-[1.5]" />
+                          <span>Remove</span>
+                        </button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <form onSubmit={handleAddAdmin} noValidate className="mt-5 flex flex-col gap-3 sm:flex-row">
+                <div className="flex-1">
+                  <label htmlFor="new-admin-email" className="sr-only">
+                    Add Admin Email
+                  </label>
+                  <input
+                    id="new-admin-email"
+                    type="email"
+                    value={newAdminEmail}
+                    onChange={(e) => {
+                      setNewAdminEmail(e.target.value);
+                      if (adminEmailError) setAdminEmailError(null);
+                    }}
+                    placeholder="Enter email to grant admin access (e.g., partner@zeroinvest.in)"
+                    className="w-full rounded-xl border border-hairline-md bg-soft px-4 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:border-plum focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <PillButton
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={savingAdmins}
+                  leftIcon={<UserPlus className="h-4 w-4 stroke-[1.5]" />}
+                >
+                  {savingAdmins ? 'Updating...' : 'Add Admin'}
+                </PillButton>
               </form>
             </DataCard>
           </section>
