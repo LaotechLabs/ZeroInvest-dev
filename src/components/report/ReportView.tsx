@@ -374,7 +374,7 @@ export function ReportView({
           What happens each year — and what to do
         </h2>
         <p className="mt-1 text-sm text-ink-body">
-          Each milestone separates the specific event amount (such as a single goal payout or maturing MLD) from your projected total portfolio value in that year.
+          Think of this as your simple yearly checklist. Each card separates the specific amount for that one event from all your money combined in that year.
         </p>
         <div className="mt-5 space-y-3.5">
           {plan.roadmapEvents.map((ev, idx) => (
@@ -388,14 +388,14 @@ export function ReportView({
                 </span>
                 <Badge tone={ev.type === 'GOAL_FUNDED' || ev.type === 'RECOVER_SEED' ? 'positive' : 'plum'}>
                   {ev.type === 'REVIEW'
-                    ? 'Annual Check-In'
+                    ? 'Once-a-Year Check'
                     : ev.type === 'MATURITY'
-                      ? 'Maturity & Rollover'
+                      ? 'Money Comes Due'
                       : ev.type === 'HARVEST_SURPLUS'
-                        ? 'Surplus Harvest'
+                        ? 'Move Extra Profits'
                         : ev.type === 'RECOVER_SEED'
-                          ? 'Seed Recovery'
-                          : 'Goal Payout Ready'}
+                          ? 'Take Back Starting Cash'
+                          : 'Goal Ready'}
                 </Badge>
               </div>
               <div className="flex-1">
@@ -414,7 +414,7 @@ export function ReportView({
                   ) : null}
                   {ev.projectedPortfolioValueInr !== undefined ? (
                     <span className="rounded-lg border border-positive/25 bg-positive/5 px-2.5 py-1 font-mono font-semibold text-positive-bold">
-                      Projected Total Portfolio ({ev.year}): <TabularInr amount={ev.projectedPortfolioValueInr} />
+                      Total Money Projected ({ev.year}): <TabularInr amount={ev.projectedPortfolioValueInr} />
                     </span>
                   ) : null}
                 </div>

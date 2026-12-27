@@ -348,7 +348,7 @@ export function ZeroInvestPdfDocument({
                 ) : null}
                 {ev.projectedPortfolioValueInr !== undefined ? (
                   <Text style={[styles.mono, { fontSize: 7.5, color: '#1F7A4D', textAlign: 'right', marginTop: 1 }]}>
-                    Est. Portfolio: {formatPdfInr(ev.projectedPortfolioValueInr)}
+                    Total Money: {formatPdfInr(ev.projectedPortfolioValueInr)}
                   </Text>
                 ) : null}
               </View>

@@ -739,13 +739,13 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
   roadmapEvents.push({
     year: referenceYear + 1,
     type: 'REVIEW',
-    title: 'Year-1 Passive Check-In & Inflation Floor Check',
-    summary: `A once-a-year check to verify your Tier 1 Vault is staying ahead of ${Math.round(inflationRate * 100)}% inflation with zero daily tracking required.`,
+    title: 'First-year safety & price-rise check',
+    summary: `Your everyday safety money is meant to grow faster than rising household costs (about ${Math.round(inflationRate * 100)}% a year) without you needing to watch the news or markets every week.`,
     estimatedValueInr: calculateFloor(capital, inflationRate, 1),
-    valueLabel: 'Inflation-Adjusted Safety Floor',
+    valueLabel: `Minimum Safe Amount Needed (${referenceYear + 1})`,
     projectedPortfolioValueInr: projectTotalPortfolio(1),
     actionNote:
-      'Review your annual statement once a year — no buying or selling needed unless your life goals change.',
+      "Spend 10 minutes once a year looking at your summary. If your family's goals haven't changed, you don't need to buy or sell anything.",
   });
 
   // Maturity checkpoint driven by longest locked Tier 1 / Tier 2 pick
@@ -767,21 +767,23 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     type: 'MATURITY',
     title:
       lockedOfferings.length > 0
-        ? 'PP-MLD / Fixed-Term Maturity & Roll Check'
-        : '2-Year Portfolio & Rebalancing Check',
+        ? 'Fixed-term savings mature — decide what to do next'
+        : 'Two-year check-in on your savings & goals',
     summary:
       lockedOfferings.length > 0
-        ? `Your fixed-term / principal-protected instruments mature around this year. Your original principal plus inflation floor stays protected in The Vault while gains can be redeployed.`
-        : `Check your portfolio balance after 2 years: keep your core foundation protected in The Vault and direct extra gains toward medium- or long-term goals.`,
+        ? `Some of your time-locked investments finish their term around ${referenceYear + maturityYears}. Your original starting money comes back safely, and you can decide where to park it next.`
+        : 'After two years of saving and investing, check how much extra money your savings have earned above your safety cushion.',
     estimatedValueInr:
       lockedAmount > 0
         ? calculateFloor(lockedAmount, 0.1, maturityYears)
         : projectTotalPortfolio(maturityYears),
     valueLabel:
-      lockedAmount > 0 ? 'Maturing Fixed-Term / MLD Proceeds' : 'Projected Portfolio at Check-In',
+      lockedAmount > 0
+        ? 'Money Coming Back from Fixed-Term Plans'
+        : `Expected Total Money (${referenceYear + maturityYears})`,
     projectedPortfolioValueInr: projectTotalPortfolio(maturityYears),
     actionNote:
-      'Roll maturing principal back into The Vault (or park in liquid funds if a goal is within 12 months) and move only surplus profits upward.',
+      'Keep your core safety money in a safe, easy-to-withdraw account. Only put the extra profits toward medium-term or long-term goals.',
   });
 
   if (tierAmounts[1] + tierAmounts[2] > 0) {
@@ -792,13 +794,12 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     roadmapEvents.push({
       year: harvestYear,
       type: 'HARVEST_SURPLUS',
-      title: 'Harvest True Surplus Above Inflation Floor',
-      summary: `After 3 years, your Tier 1 & Tier 2 pool is projected to reach ₹${estValue.toLocaleString('en-IN')}, leaving roughly ₹${surplus.toLocaleString('en-IN')} above your inflation-adjusted safety floor (₹${floorAtHarvest.toLocaleString('en-IN')}).`,
+      title: 'Move extra profits toward your bigger goals',
+      summary: `By ${harvestYear}, your safe and steady savings are expected to reach ₹${estValue.toLocaleString('en-IN')}. You only need ₹${floorAtHarvest.toLocaleString('en-IN')} to keep up with rising costs — leaving roughly ₹${surplus.toLocaleString('en-IN')} of extra profit you can put to work for bigger dreams.`,
       estimatedValueInr: surplus,
-      valueLabel: 'Estimated Surplus Available to Sweep',
+      valueLabel: `Extra Profit You Can Move (${harvestYear})`,
       projectedPortfolioValueInr: projectTotalPortfolio(3),
-      actionNote:
-        'Keep the inflation-adjusted safety floor untouched in The Vault and sweep only the true surplus into Steady Cruise or Growth Turbo.',
+      actionNote: `Leave the ₹${floorAtHarvest.toLocaleString('en-IN')} safety base untouched so your basics stay protected, and shift only the extra ₹${surplus.toLocaleString('en-IN')} into your longer-term growth plans.`,
     });
   }
 
@@ -806,13 +807,12 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     roadmapEvents.push({
       year: referenceYear + 4,
       type: 'RECOVER_SEED',
-      title: 'Recover Original Seed from Growth Turbo',
-      summary: `Once your Growth Turbo slice compounds strongly, pull your original ₹${tierAmounts[3].toLocaleString('en-IN')} seed capital back into The Vault so the remaining market gains keep compounding completely risk-free.`,
+      title: 'Take back your original cash from higher-risk growth',
+      summary: `Once your higher-risk growth investments have grown well, take back the exact ₹${tierAmounts[3].toLocaleString('en-IN')} you originally put in and move it to safety. Only the profits stay invested — so even if markets drop later, your own money is already safe.`,
       estimatedValueInr: Math.round(tierAmounts[3] * 1.9),
-      valueLabel: 'Projected Growth Turbo Slice Value',
+      valueLabel: `Expected Value of Your Growth Slice (${referenceYear + 4})`,
       projectedPortfolioValueInr: projectTotalPortfolio(4),
-      actionNote:
-        'Withdraw your original Tier 3 principal (after tax) back to Tier 1 Vault — let the house money ride for long-term wealth.',
+      actionNote: `Move your original ₹${tierAmounts[3].toLocaleString('en-IN')} back into safe savings. Let the remaining profits stay invested for the long run.`,
     });
   }
 
@@ -821,13 +821,12 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     roadmapEvents.push({
       year: goalYear,
       type: 'GOAL_FUNDED',
-      title: `Goal Payout Ready: ${gb.title}`,
-      summary: `This milestone requires an inflation-adjusted payout of ₹${gb.futureNeedInr.toLocaleString('en-IN')} (equivalent to ₹${gb.costTodayInr.toLocaleString('en-IN')} today). The rest of your portfolio continues compounding for later goals.`,
+      title: `Ready to pay for: ${gb.title}`,
+      summary: `Something that costs ₹${gb.costTodayInr.toLocaleString('en-IN')} today will likely cost around ₹${gb.futureNeedInr.toLocaleString('en-IN')} in ${goalYear} because prices rise over time. This milestone sets aside that full amount while the rest of your money keeps growing for later goals.`,
       estimatedValueInr: gb.futureNeedInr,
-      valueLabel: 'Target Payout for This Goal',
+      valueLabel: `Amount Set Aside for "${gb.title}"`,
       projectedPortfolioValueInr: projectTotalPortfolio(Math.max(1, gb.yearsLeft)),
-      actionNote:
-        'Move this specific goal amount into a liquid fund or bank savings 6–12 months before payout so short-term market swings cannot disrupt it.',
+      actionNote: `About 6 to 12 months before you need to pay for "${gb.title}", move ₹${gb.futureNeedInr.toLocaleString('en-IN')} into a regular bank account or instant-withdrawal fund so a sudden market dip never affects your plans.`,
     });
   }
 

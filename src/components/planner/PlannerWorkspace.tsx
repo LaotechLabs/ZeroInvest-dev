@@ -1634,26 +1634,26 @@ export function PlannerWorkspace({
                   What happens each year — and what you should do
                 </h2>
                 <p className="mt-1.5 text-sm text-ink-body">
-                  Each milestone below separates the <strong>specific amount for that event</strong> (such as a single goal payout or maturing MLD) from your <strong>projected total portfolio value</strong> in that year, so you always see how your overall wealth grows.
+                  Think of this as your simple yearly checklist. On each card, the left box shows the <strong>specific amount for that one event</strong> (for example, how much one goal will cost), while the green box shows <strong>all your money combined</strong> in that year.
                 </p>
 
                 <div className="mt-6 space-y-4">
                   {plan.roadmapEvents.map((ev, idx) => {
                     const typeLabels: Record<string, string> = {
-                      REVIEW: 'Annual Check-In',
-                      MATURITY: 'Maturity & Rollover',
-                      HARVEST_SURPLUS: 'Surplus Harvest',
-                      RECOVER_SEED: 'Seed Recovery',
-                      GOAL_FUNDED: 'Goal Payout Ready',
+                      REVIEW: 'Once-a-Year Check',
+                      MATURITY: 'Money Comes Due',
+                      HARVEST_SURPLUS: 'Move Extra Profits',
+                      RECOVER_SEED: 'Take Back Starting Cash',
+                      GOAL_FUNDED: 'Goal Ready',
                     };
                     const defaultValueLabels: Record<string, string> = {
-                      REVIEW: 'Inflation-Adjusted Safety Floor',
-                      MATURITY: 'Maturing Proceeds',
-                      HARVEST_SURPLUS: 'Estimated Surplus to Sweep',
-                      RECOVER_SEED: 'Projected Growth Slice Value',
-                      GOAL_FUNDED: 'Target Payout for This Goal',
+                      REVIEW: 'Minimum Safe Amount Needed',
+                      MATURITY: 'Money Coming Back',
+                      HARVEST_SURPLUS: 'Extra Profit You Can Move',
+                      RECOVER_SEED: 'Expected Value of Growth Slice',
+                      GOAL_FUNDED: 'Amount Set Aside for This Goal',
                     };
-                    const metricLabel = ev.valueLabel ?? defaultValueLabels[ev.type] ?? 'Milestone Amount';
+                    const metricLabel = ev.valueLabel ?? defaultValueLabels[ev.type] ?? 'Event Amount';
 
                     return (
                       <div
@@ -1706,7 +1706,7 @@ export function PlannerWorkspace({
                             {ev.projectedPortfolioValueInr !== undefined ? (
                               <div className="rounded-xl border border-positive/25 bg-positive/5 px-3.5 py-2">
                                 <p className="text-[11px] font-medium text-ink-muted">
-                                  Projected Total Portfolio ({ev.year})
+                                  Total Money You&apos;re Projected to Have ({ev.year})
                                 </p>
                                 <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-positive-bold">
                                   <TabularInr amount={ev.projectedPortfolioValueInr} />
