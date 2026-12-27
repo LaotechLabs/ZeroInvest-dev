@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, FileText, Loader2, Lock } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, FileText, Globe, Loader2, Lock, Users } from 'lucide-react';
 import {
   AuthUserSession,
   Offering,
@@ -12,18 +12,29 @@ import {
   ZeroInvestPlan,
 } from '@/contracts/domain';
 import { getPlatformClient } from '@/contracts/mocks';
-import { DataCard, DisclaimerFooter, Header } from '@/components/ui';
+import { Badge, DataCard, DisclaimerFooter, Header, TabularInr } from '@/components/ui';
 import { ReportView } from '@/components/report';
+
+interface SavedReportEntry {
+  plan: ZeroInvestPlan;
+  share: ReportShareConfig;
+}
 
 export default function ReportsOwnerPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [session, setSession] = useState<AuthUserSession | null>(null);
-  const [plan, setPlan] = useState<ZeroInvestPlan | null>(null);
-  const [share, setShare] = useState<ReportShareConfig | null>(null);
+  const [savedReports, setSavedReports] = useState<SavedReportEntry[]>([]);
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [offerings, setOfferings] = useState<Offering[]>([]);
   const [representatives, setRepresentatives] = useState<Representative[]>([]);
   const [defaultCalIdUrl, setDefaultCalIdUrl] = useState('https://cal.id/divyam/discovery-call');
+
+  const activeEntry =
+    savedReports.find((r) => r.plan.id === selectedReportId) ?? savedReports[0] ?? null;
+  const plan = activeEntry?.plan ?? null;
+  const share = activeEntry?.share ?? null;
 
   useEffect(() => {
     let mounted = true;
@@ -37,21 +48,42 @@ export default function ReportsOwnerPage() {
           setLoading(false);
           return;
         }
-        const [current, catalogRes, repRes] = await Promise.all([
-          client.getCurrentPlan(),
+        const [reportsList, catalogRes, repRes] = await Promise.all([
+          (async (): Promise<SavedReportEntry[]> => {
+            try {
+              const res = await fetch('/api/reports', {
+                credentials: 'same-origin',
+                cache: 'no-store',
+              });
+              if (res.ok) {
+                const payload = (await res.json()) as { reports?: SavedReportEntry[] };
+                if (Array.isArray(payload.reports) && payload.reports.length > 0) {
+                  return payload.reports;
+                }
+              }
+            } catch {
+              // Fall back to getCurrentPlan below
+            }
+            const current = await client.getCurrentPlan();
+            return current.plan && current.share
+              ? [{ plan: current.plan, share: current.share }]
+              : [];
+          })(),
           client.listOfferings(),
           client.listRepresentatives(),
         ]);
         if (!mounted) return;
-        setPlan(current.plan);
-        setShare(current.share);
+        setSavedReports(reportsList);
+        if (reportsList[0]) {
+          setSelectedReportId(reportsList[0].plan.id);
+        }
         setOfferings(catalogRes.offerings);
         setRepresentatives(repRes.representatives);
         setDefaultCalIdUrl(repRes.defaultCalIdUrl);
       } catch (err) {
         if (mounted) {
           setLoadError(
-            err instanceof Error ? err.message : 'Unable to load your report right now.'
+            err instanceof Error ? err.message : 'Unable to load your reports right now.'
           );
         }
       } finally {
@@ -66,12 +98,45 @@ export default function ReportsOwnerPage() {
 
   const handleUpdateShare = async (accessMode: ShareAccessMode, allowedEmails: string[]) => {
     if (!share) return;
-    const client = getPlatformClient();
-    const updated = await client.updateReportShare(share.reportId, {
-      accessMode,
-      allowedEmails,
+    setShareFeedback(null);
+
+    const res = await fetch(`/api/reports/${encodeURIComponent(share.reportId)}/share`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessMode, allowedEmails }),
     });
-    setShare(updated);
+
+    const payload = (await res.json().catch(() => ({}))) as {
+      share?: ReportShareConfig;
+      emailNotification?: { status?: string; message?: string };
+      message?: string;
+    };
+
+    if (!res.ok || !payload.share) {
+      throw new Error(payload.message ?? `Failed to save sharing settings (${res.status}).`);
+    }
+
+    const updatedShare = payload.share;
+    setSavedReports((prev) =>
+      prev.map((entry) =>
+        entry.share.reportId === updatedShare.reportId
+          ? { ...entry, share: updatedShare }
+          : entry
+      )
+    );
+
+    if (payload.emailNotification?.message) {
+      setShareFeedback(payload.emailNotification.message);
+    } else {
+      setShareFeedback(
+        accessMode === 'PRIVATE'
+          ? 'Report set to Private (only you can view it).'
+          : accessMode === 'PUBLIC'
+          ? 'Public read-only link enabled.'
+          : 'Sharing permissions updated.'
+      );
+    }
   };
 
   if (loading) {
@@ -179,6 +244,115 @@ export default function ReportsOwnerPage() {
     <div className="flex min-h-screen flex-col bg-canvas">
       <Header overHero />
       <main className="flex-1">
+        {shareFeedback ? (
+          <div className="mx-auto max-w-page px-4 pt-5 sm:px-8">
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-positive/30 bg-positive/10 px-4 py-3 text-sm font-medium text-positive"
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 stroke-[1.5]" />
+                <span>{shareFeedback}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareFeedback(null)}
+                className="text-xs font-semibold underline"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* My Reports History Strip (Persisted Across Login Sessions) */}
+        <section className="mx-auto max-w-page px-4 pt-6 sm:px-8" aria-label="My saved reports">
+          <DataCard variant="soft" padding="sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-plum stroke-[1.5]" />
+                <h2 className="font-heading text-sm font-extrabold uppercase tracking-wider text-royal">
+                  My Reports ({savedReports.length})
+                </h2>
+              </div>
+              <Link
+                href="/planner"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-plum hover:underline"
+              >
+                <span>Build New Plan</span>
+                <ArrowRight className="h-3.5 w-3.5 stroke-[1.5]" />
+              </Link>
+            </div>
+
+            <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+              {savedReports.map((entry, idx) => {
+                const isSelected = entry.plan.id === plan.id;
+                const dateLabel = new Date(entry.plan.updatedAt).toLocaleDateString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                });
+                const modeLabel =
+                  entry.share.accessMode === 'PUBLIC'
+                    ? 'Public'
+                    : entry.share.accessMode === 'RESTRICTED'
+                    ? `Shared (${entry.share.allowedEmails.length})`
+                    : 'Private';
+                const modeIcon =
+                  entry.share.accessMode === 'PUBLIC' ? (
+                    <Globe className="h-3 w-3 stroke-[1.5]" />
+                  ) : entry.share.accessMode === 'RESTRICTED' ? (
+                    <Users className="h-3 w-3 stroke-[1.5]" />
+                  ) : (
+                    <Lock className="h-3 w-3 stroke-[1.5]" />
+                  );
+
+                return (
+                  <button
+                    key={entry.plan.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedReportId(entry.plan.id);
+                      setShareFeedback(null);
+                    }}
+                    className={`flex min-w-[230px] shrink-0 flex-col items-start rounded-2xl border px-4 py-3 text-left transition ${
+                      isSelected
+                        ? 'border-plum bg-white shadow-zen-light ring-2 ring-plum/15'
+                        : 'border-hairline bg-white/75 hover:border-plum/50 hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-ink-muted">
+                        {idx === 0 ? 'Latest · ' : ''}
+                        {dateLabel}
+                      </span>
+                      <Badge
+                        tone={
+                          entry.share.accessMode === 'PUBLIC'
+                            ? 'warning'
+                            : entry.share.accessMode === 'RESTRICTED'
+                            ? 'positive'
+                            : 'plum'
+                        }
+                        icon={modeIcon}
+                      >
+                        {modeLabel}
+                      </Badge>
+                    </div>
+                    <p className="mt-1.5 font-mono text-sm font-bold tabular-nums text-royal">
+                      <TabularInr amount={entry.plan.profile.investableCapitalInr} />
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      {entry.plan.goals.length} {entry.plan.goals.length === 1 ? 'goal' : 'goals'} ·{' '}
+                      {entry.plan.profile.riskComfort.toLowerCase()}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </DataCard>
+        </section>
+
         <ReportView
           plan={plan}
           share={share}

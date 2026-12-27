@@ -11,7 +11,7 @@ import {
   repoGetPreferences,
   repoGetSettings,
   repoListOfferings,
-  repoSavePlan,
+  repoSavePlanAsync,
   requireAuthSession,
 } from '@/server/repository';
 
@@ -47,7 +47,6 @@ export async function POST(req: NextRequest) {
         socialImpactPriorityEnabled: settings.socialImpactPriorityEnabled,
         socialImpactTieBreakerPct: settings.socialImpactTieBreakerPct,
         userId: session.id,
-        planId: `plan-${session.id}`,
       }
     );
 
@@ -69,7 +68,7 @@ export async function POST(req: NextRequest) {
       aiFallbackUsed = enhanced.aiFallbackUsed;
     }
 
-    const saved = repoSavePlan(session, finalPlan);
+    const saved = await repoSavePlanAsync(session, finalPlan, { createNew: true });
     return NextResponse.json({
       plan: saved.plan,
       aiFallbackUsed,

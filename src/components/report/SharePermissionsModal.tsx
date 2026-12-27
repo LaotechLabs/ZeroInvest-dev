@@ -34,6 +34,7 @@ export function SharePermissionsModal({
   const [emailError, setEmailError] = useState<string | null>(null);
   const [confirmingPublic, setConfirmingPublic] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export function SharePermissionsModal({
     setAllowedEmails(share.allowedEmails);
     setConfirmingPublic(false);
     setEmailError(null);
+    setSaveError(null);
   }, [share, open]);
 
   useEffect(() => {
@@ -91,10 +93,34 @@ export function SharePermissionsModal({
   };
 
   const handleSave = async () => {
+    setSaveError(null);
+    setEmailError(null);
+
+    // If the user typed an email in the box and clicked Save directly without clicking Add, include it
+    let finalEmails = [...allowedEmails];
+    const pendingEmail = emailInput.trim().toLowerCase();
+    if (accessMode === 'RESTRICTED' && pendingEmail) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(pendingEmail)) {
+        setEmailError('Enter a valid email address (for example, spouse@domain.com).');
+        return;
+      }
+      if (!finalEmails.includes(pendingEmail)) {
+        finalEmails = [...finalEmails, pendingEmail];
+        setAllowedEmails(finalEmails);
+      }
+      setEmailInput('');
+    }
+
     setSaving(true);
     try {
-      await onSaveShare(accessMode, allowedEmails);
+      await onSaveShare(accessMode, finalEmails);
       onClose();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to update sharing permissions right now. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -297,6 +323,15 @@ export function SharePermissionsModal({
             {copied ? 'Copied!' : 'Copy Link'}
           </PillButton>
         </div>
+
+        {saveError ? (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-negative/30 bg-negative/10 px-3.5 py-2 text-xs font-medium text-negative"
+          >
+            {saveError}
+          </p>
+        ) : null}
 
         <div className="mt-6 flex items-center justify-end gap-2.5">
           <PillButton variant="ghost" size="sm" onClick={onClose}>

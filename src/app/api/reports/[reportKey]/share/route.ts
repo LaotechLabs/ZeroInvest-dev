@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { UpdateReportShareRequestSchema } from '@/contracts/api';
+import { sendReportSharedEmails } from '@/server/email';
 import {
   handleRouteError,
-  repoUpdateReportShare,
+  repoUpdateReportShareAsync,
   requireAuthSession,
 } from '@/server/repository';
 
@@ -26,8 +27,30 @@ export async function PUT(
         { status: 400 }
       );
     }
-    const share = repoUpdateReportShare(reportKey, owner, parsed.data);
-    return NextResponse.json({ share });
+
+    const { share, newlyAddedEmails } = await repoUpdateReportShareAsync(
+      reportKey,
+      owner,
+      parsed.data
+    );
+
+    const origin =
+      req.headers.get('origin') ||
+      (req.headers.get('host') ? `https://${req.headers.get('host')}` : 'https://zero-invest-dev.vercel.app');
+    const reportUrl = `${origin}/reports/${share.shareSlug}`;
+
+    const emailNotification =
+      share.accessMode !== 'PRIVATE' && newlyAddedEmails.length > 0
+        ? await sendReportSharedEmails({
+            recipients: newlyAddedEmails,
+            ownerName: owner.name || owner.email,
+            ownerEmail: owner.email,
+            reportUrl,
+            accessMode: share.accessMode,
+          })
+        : { sentTo: [], failedTo: [], status: 'none' as const };
+
+    return NextResponse.json({ share, emailNotification });
   } catch (err) {
     return handleRouteError(err);
   }

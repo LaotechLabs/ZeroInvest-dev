@@ -4,7 +4,7 @@ import {
   getRequestSession,
   handleRouteError,
   repoListActiveRepresentatives,
-  repoResolveAuthorizedReport,
+  repoResolveAuthorizedReportAsync,
 } from '@/server/repository';
 
 export async function GET(
@@ -14,7 +14,7 @@ export async function GET(
   try {
     const { reportKey } = await context.params;
     const viewer = await getRequestSession(req);
-    const resolved = repoResolveAuthorizedReport(reportKey, viewer);
+    const resolved = await repoResolveAuthorizedReportAsync(reportKey, viewer);
     const { representatives } = repoListActiveRepresentatives();
     const defaultRep = representatives.find((r) => r.isDefault) ?? representatives[0];
 

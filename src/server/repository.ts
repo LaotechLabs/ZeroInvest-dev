@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -344,6 +345,459 @@ export function repoMergeGuestPreferences(
   const existing = repoGetPreferences(userId);
   const merged = mergeUserPreferences(existing, guest);
   return repoSavePreferences(userId, merged);
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value?: string | null): boolean {
+  return Boolean(value && UUID_REGEX.test(value));
+}
+
+function mapSupabasePlanRow(row: Record<string, unknown>): ZeroInvestPlan {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    profile: row.profile as ZeroInvestPlan['profile'],
+    goals: (Array.isArray(row.goals) ? row.goals : []) as ZeroInvestPlan['goals'],
+    inflationRate: Number(row.inflation_rate ?? 0.06),
+    basicNeedsReserveInr: Number(row.basic_needs_reserve_inr ?? 0),
+    tiers: (Array.isArray(row.tiers) ? row.tiers : []) as ZeroInvestPlan['tiers'],
+    roadmapEvents: (Array.isArray(row.roadmap_events)
+      ? row.roadmap_events
+      : []) as ZeroInvestPlan['roadmapEvents'],
+    goalBreakdowns: Array.isArray(row.goal_breakdowns)
+      ? (row.goal_breakdowns as ZeroInvestPlan['goalBreakdowns'])
+      : undefined,
+    tier3StressPreview: (row.tier3_stress_preview ??
+      undefined) as ZeroInvestPlan['tier3StressPreview'],
+    updatedAt: String(row.updated_at ?? row.created_at ?? new Date().toISOString()),
+  };
+}
+
+function mapSupabaseShareRow(row: Record<string, unknown>): ServerShareRecord {
+  return {
+    reportId: String(row.report_id),
+    shareSlug: String(row.share_slug),
+    accessMode: (row.access_mode as ReportShareConfig['accessMode']) ?? 'PRIVATE',
+    allowedEmails: Array.isArray(row.allowed_emails)
+      ? (row.allowed_emails as string[]).map((e) => e.trim().toLowerCase()).filter(Boolean)
+      : [],
+    ownerUserId: String(row.owner_user_id),
+    ownerEmail: typeof row.owner_email === 'string' && row.owner_email ? row.owner_email : 'owner@zeroinvest.in',
+  };
+}
+
+export async function repoSavePlanAsync(
+  session: AuthUserSession,
+  plan: ZeroInvestPlan,
+  options?: { createNew?: boolean }
+): Promise<{ plan: ZeroInvestPlan; share: ReportShareConfig }> {
+  const store = getServerStore();
+  const createNew = Boolean(options?.createNew);
+  const now = new Date().toISOString();
+
+  const planId =
+    !createNew && plan.id && (!isUuid(session.id) || isUuid(plan.id))
+      ? plan.id
+      : isUuid(session.id)
+      ? crypto.randomUUID()
+      : `plan-${session.id}-${Date.now()}`;
+
+  const savedPlan: ZeroInvestPlan = {
+    ...plan,
+    id: planId,
+    userId: session.id,
+    updatedAt: now,
+  };
+
+  store.plansByUser.set(session.id, savedPlan);
+  store.plansById.set(planId, savedPlan);
+
+  let share = store.sharesByReportId.get(planId);
+  if (!share) {
+    const slug = `zi-${planId.replace(/[^a-z0-9]/g, '').slice(0, 8)}-${crypto
+      .randomBytes(3)
+      .toString('hex')}`;
+    share = {
+      reportId: planId,
+      shareSlug: slug,
+      accessMode: 'PRIVATE',
+      allowedEmails: [],
+      ownerUserId: session.id,
+      ownerEmail: session.email,
+    };
+    store.sharesByReportId.set(planId, share);
+    store.sharesBySlug.set(slug, share);
+  }
+
+  const supabase = getSupabaseAdminClient();
+  if (supabase && isUuid(session.id) && isUuid(planId)) {
+    try {
+      // Clear previous is_current flag so the unique partial index allows this plan to become current
+      await supabase
+        .from('plans')
+        .update({ is_current: false })
+        .eq('user_id', session.id)
+        .eq('is_current', true)
+        .neq('id', planId);
+
+      const { error: planErr } = await supabase.from('plans').upsert(
+        {
+          id: planId,
+          user_id: session.id,
+          profile: savedPlan.profile,
+          goals: savedPlan.goals,
+          inflation_rate: savedPlan.inflationRate,
+          basic_needs_reserve_inr: savedPlan.basicNeedsReserveInr,
+          tiers: savedPlan.tiers,
+          roadmap_events: savedPlan.roadmapEvents,
+          goal_breakdowns: savedPlan.goalBreakdowns ?? [],
+          tier3_stress_preview: savedPlan.tier3StressPreview ?? null,
+          is_current: true,
+          updated_at: now,
+        },
+        { onConflict: 'id' }
+      );
+
+      if (!planErr) {
+        const { data: existingShare } = await supabase
+          .from('report_shares')
+          .select('report_id, owner_user_id, owner_email, share_slug, access_mode, allowed_emails')
+          .eq('report_id', planId)
+          .maybeSingle();
+
+        if (existingShare) {
+          const mapped = mapSupabaseShareRow(existingShare as Record<string, unknown>);
+          share = mapped;
+          store.sharesByReportId.set(planId, mapped);
+          store.sharesBySlug.set(mapped.shareSlug, mapped);
+        } else {
+          await supabase.from('report_shares').insert({
+            report_id: planId,
+            owner_user_id: session.id,
+            owner_email: session.email,
+            share_slug: share.shareSlug,
+            access_mode: share.accessMode,
+            allowed_emails: share.allowedEmails,
+            updated_at: now,
+          });
+        }
+      }
+    } catch {
+      // Non-fatal: in-memory copy already persisted
+    }
+  }
+
+  return {
+    plan: savedPlan,
+    share: {
+      reportId: share.reportId,
+      shareSlug: share.shareSlug,
+      accessMode: share.accessMode,
+      allowedEmails: [...share.allowedEmails],
+    },
+  };
+}
+
+export async function repoListUserReportsAsync(
+  userId: string
+): Promise<Array<{ plan: ZeroInvestPlan; share: ReportShareConfig }>> {
+  const store = getServerStore();
+  const supabase = getSupabaseAdminClient();
+
+  if (supabase && isUuid(userId)) {
+    try {
+      const { data: planRows, error } = await supabase
+        .from('plans')
+        .select('*')
+        .eq('user_id', userId)
+        .order('updated_at', { ascending: false })
+        .limit(25);
+
+      if (!error && Array.isArray(planRows) && planRows.length > 0) {
+        const planIds = planRows.map((r) => String(r.id));
+        const { data: shareRows } = await supabase
+          .from('report_shares')
+          .select('report_id, owner_user_id, owner_email, share_slug, access_mode, allowed_emails')
+          .in('report_id', planIds);
+
+        const shareMap = new Map<string, ServerShareRecord>();
+        for (const sr of shareRows ?? []) {
+          const mapped = mapSupabaseShareRow(sr as Record<string, unknown>);
+          shareMap.set(mapped.reportId, mapped);
+          store.sharesByReportId.set(mapped.reportId, mapped);
+          store.sharesBySlug.set(mapped.shareSlug, mapped);
+        }
+
+        const results: Array<{ plan: ZeroInvestPlan; share: ReportShareConfig }> = [];
+        for (const pr of planRows) {
+          const plan = mapSupabasePlanRow(pr as Record<string, unknown>);
+          store.plansById.set(plan.id, plan);
+          let share = shareMap.get(plan.id);
+          if (!share) {
+            const slug = `zi-${plan.id.replace(/[^a-z0-9]/g, '').slice(0, 8)}-${crypto
+              .randomBytes(3)
+              .toString('hex')}`;
+            share = {
+              reportId: plan.id,
+              shareSlug: slug,
+              accessMode: 'PRIVATE',
+              allowedEmails: [],
+              ownerUserId: userId,
+              ownerEmail: 'owner@zeroinvest.in',
+            };
+            await supabase.from('report_shares').upsert(
+              {
+                report_id: plan.id,
+                owner_user_id: userId,
+                owner_email: share.ownerEmail,
+                share_slug: slug,
+                access_mode: 'PRIVATE',
+                allowed_emails: [],
+              },
+              { onConflict: 'report_id' }
+            );
+            store.sharesByReportId.set(plan.id, share);
+            store.sharesBySlug.set(slug, share);
+          }
+          results.push({
+            plan,
+            share: {
+              reportId: share.reportId,
+              shareSlug: share.shareSlug,
+              accessMode: share.accessMode,
+              allowedEmails: [...share.allowedEmails],
+            },
+          });
+        }
+        if (results[0]) {
+          store.plansByUser.set(userId, results[0].plan);
+        }
+        return results;
+      }
+    } catch {
+      // Fall back to in-memory store
+    }
+  }
+
+  // Fallback to in-memory plans for this user
+  const memPlans = Array.from(store.plansById.values())
+    .filter((p) => p.userId === userId)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+  return memPlans
+    .map((plan) => {
+      const share = store.sharesByReportId.get(plan.id);
+      if (!share) return null;
+      return {
+        plan,
+        share: {
+          reportId: share.reportId,
+          shareSlug: share.shareSlug,
+          accessMode: share.accessMode,
+          allowedEmails: [...share.allowedEmails],
+        },
+      };
+    })
+    .filter((item): item is { plan: ZeroInvestPlan; share: ReportShareConfig } => item !== null);
+}
+
+export async function repoGetCurrentPlanAsync(userId: string): Promise<{
+  plan: ZeroInvestPlan | null;
+  share: ReportShareConfig | null;
+}> {
+  const reports = await repoListUserReportsAsync(userId);
+  if (reports.length > 0) {
+    return reports[0];
+  }
+  return repoGetCurrentPlan(userId);
+}
+
+export async function repoResolveAuthorizedReportAsync(
+  reportKey: string,
+  viewer: AuthUserSession | null
+): Promise<{
+  plan: ZeroInvestPlan;
+  share: ReportShareConfig;
+  offerings: Offering[];
+  ownerEmail: string;
+  isOwner: boolean;
+}> {
+  const store = getServerStore();
+  let share =
+    store.sharesBySlug.get(reportKey) ?? store.sharesByReportId.get(reportKey) ?? null;
+  let plan = share ? store.plansById.get(share.reportId) ?? null : null;
+
+  const supabase = getSupabaseAdminClient();
+  if (supabase && (!share || !plan)) {
+    try {
+      const query = supabase
+        .from('report_shares')
+        .select('report_id, owner_user_id, owner_email, share_slug, access_mode, allowed_emails');
+      const { data: shareRow } = isUuid(reportKey)
+        ? await query.eq('report_id', reportKey).maybeSingle()
+        : await query.eq('share_slug', reportKey).maybeSingle();
+
+      if (shareRow) {
+        const mappedShare = mapSupabaseShareRow(shareRow as Record<string, unknown>);
+        share = mappedShare;
+        store.sharesByReportId.set(mappedShare.reportId, mappedShare);
+        store.sharesBySlug.set(mappedShare.shareSlug, mappedShare);
+
+        const { data: planRow } = await supabase
+          .from('plans')
+          .select('*')
+          .eq('id', mappedShare.reportId)
+          .maybeSingle();
+
+        if (planRow) {
+          plan = mapSupabasePlanRow(planRow as Record<string, unknown>);
+          store.plansById.set(plan.id, plan);
+        }
+      }
+    } catch {
+      // Fall back to in-memory lookup
+    }
+  }
+
+  if (!share) {
+    throw new PlatformError({
+      code: 'NOT_FOUND',
+      message: 'Report link not found.',
+      status: 404,
+    });
+  }
+
+  const isOwner = Boolean(viewer && viewer.id === share.ownerUserId);
+
+  if (!isOwner) {
+    if (share.accessMode === 'PRIVATE') {
+      throw new PlatformError({
+        code: 'FORBIDDEN',
+        message: 'Access restricted — this report is currently Private to its owner.',
+        status: 403,
+      });
+    }
+    if (share.accessMode === 'RESTRICTED') {
+      if (!viewer) {
+        throw new PlatformError({
+          code: 'UNAUTHORIZED',
+          message: 'Sign in with an invited email address to view this restricted report.',
+          status: 401,
+        });
+      }
+      const allowedLower = share.allowedEmails.map((e) => e.toLowerCase());
+      if (!allowedLower.includes(viewer.email.toLowerCase())) {
+        throw new PlatformError({
+          code: 'FORBIDDEN',
+          message: 'Access restricted — ask the report owner to add your email.',
+          status: 403,
+        });
+      }
+    }
+  }
+
+  if (!plan) {
+    throw new PlatformError({
+      code: 'NOT_FOUND',
+      message: 'Underlying plan not found.',
+      status: 404,
+    });
+  }
+
+  const catalog = await repoListOfferings();
+  return {
+    plan,
+    share: {
+      reportId: share.reportId,
+      shareSlug: share.shareSlug,
+      accessMode: share.accessMode,
+      allowedEmails: [...share.allowedEmails],
+    },
+    offerings: catalog.offerings.filter((o) => o.isActive),
+    ownerEmail: share.ownerEmail,
+    isOwner,
+  };
+}
+
+export async function repoUpdateReportShareAsync(
+  reportKey: string,
+  owner: AuthUserSession,
+  update: UpdateReportShareRequest
+): Promise<{ share: ReportShareConfig; newlyAddedEmails: string[] }> {
+  const store = getServerStore();
+  let share =
+    store.sharesByReportId.get(reportKey) ?? store.sharesBySlug.get(reportKey) ?? null;
+
+  const supabase = getSupabaseAdminClient();
+  if (supabase && !share) {
+    try {
+      const query = supabase
+        .from('report_shares')
+        .select('report_id, owner_user_id, owner_email, share_slug, access_mode, allowed_emails');
+      const { data: shareRow } = isUuid(reportKey)
+        ? await query.eq('report_id', reportKey).maybeSingle()
+        : await query.eq('share_slug', reportKey).maybeSingle();
+      if (shareRow) {
+        share = mapSupabaseShareRow(shareRow as Record<string, unknown>);
+        store.sharesByReportId.set(share.reportId, share);
+        store.sharesBySlug.set(share.shareSlug, share);
+      }
+    } catch {
+      // Fall back to in-memory lookup
+    }
+  }
+
+  if (!share) {
+    throw new PlatformError({
+      code: 'NOT_FOUND',
+      message: 'Report share record not found.',
+      status: 404,
+    });
+  }
+  if (share.ownerUserId !== owner.id) {
+    throw new PlatformError({
+      code: 'FORBIDDEN',
+      message: 'Only the report owner can update sharing permissions.',
+      status: 403,
+    });
+  }
+
+  const previousEmails = new Set(share.allowedEmails.map((e) => e.trim().toLowerCase()));
+  const nextEmails = Array.from(
+    new Set(update.allowedEmails.map((e) => e.trim().toLowerCase()).filter(Boolean))
+  );
+  const newlyAddedEmails = nextEmails.filter((e) => !previousEmails.has(e));
+
+  share.accessMode = update.accessMode;
+  share.allowedEmails = nextEmails;
+  share.ownerEmail = owner.email;
+
+  if (supabase && isUuid(share.reportId)) {
+    try {
+      await supabase
+        .from('report_shares')
+        .update({
+          access_mode: share.accessMode,
+          allowed_emails: share.allowedEmails,
+          owner_email: owner.email,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('report_id', share.reportId);
+    } catch {
+      // Non-fatal: in-memory copy already updated
+    }
+  }
+
+  return {
+    share: {
+      reportId: share.reportId,
+      shareSlug: share.shareSlug,
+      accessMode: share.accessMode,
+      allowedEmails: [...share.allowedEmails],
+    },
+    newlyAddedEmails,
+  };
 }
 
 export function repoSavePlan(

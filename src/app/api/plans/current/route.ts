@@ -2,15 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SavePlanRequestSchema } from '@/contracts/api';
 import {
   handleRouteError,
-  repoGetCurrentPlan,
-  repoSavePlan,
+  repoGetCurrentPlanAsync,
+  repoSavePlanAsync,
   requireAuthSession,
 } from '@/server/repository';
 
 export async function GET(req: NextRequest) {
   try {
     const session = await requireAuthSession(req);
-    const current = repoGetCurrentPlan(session.id);
+    const current = await repoGetCurrentPlanAsync(session.id);
     return NextResponse.json(current);
   } catch (err) {
     return handleRouteError(err);
@@ -33,7 +33,7 @@ export async function PUT(req: NextRequest) {
         { status: 400 }
       );
     }
-    const saved = repoSavePlan(session, parsed.data.plan);
+    const saved = await repoSavePlanAsync(session, parsed.data.plan);
     return NextResponse.json(saved);
   } catch (err) {
     return handleRouteError(err);
