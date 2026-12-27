@@ -358,6 +358,70 @@ export function MarketplaceExplorer({
     setFilters(DEFAULT_MARKETPLACE_FILTERS);
   }, []);
 
+  const activeJtbdPreset = useMemo(() => {
+    if (
+      filters.tier === 1 &&
+      filters.risk === 'ZERO_LOWEST' &&
+      !filters.socialImpactOnly &&
+      filters.currency === 'ALL' &&
+      filters.ticketPreset === 'ALL'
+    ) {
+      return 'BEAT_FD';
+    }
+    if (
+      filters.ticketPreset === 'UNDER_1L' &&
+      filters.tier === 'ALL' &&
+      filters.risk === 'ALL' &&
+      !filters.socialImpactOnly
+    ) {
+      return 'UNDER_1L';
+    }
+    if (filters.socialImpactOnly && filters.tier === 'ALL' && filters.ticketPreset === 'ALL') {
+      return 'SOCIAL_IMPACT';
+    }
+    if (filters.currency === 'USD' && filters.tier === 'ALL' && filters.ticketPreset === 'ALL') {
+      return 'NRI_USD';
+    }
+    if (activeFilterCount === 0) return 'ALL';
+    return null;
+  }, [activeFilterCount, filters]);
+
+  const applyJtbdPreset = useCallback(
+    (preset: 'ALL' | 'BEAT_FD' | 'UNDER_1L' | 'SOCIAL_IMPACT' | 'NRI_USD') => {
+      switch (preset) {
+        case 'ALL':
+          setFilters(DEFAULT_MARKETPLACE_FILTERS);
+          break;
+        case 'BEAT_FD':
+          setFilters({
+            ...DEFAULT_MARKETPLACE_FILTERS,
+            tier: 1,
+            risk: 'ZERO_LOWEST',
+          });
+          break;
+        case 'UNDER_1L':
+          setFilters({
+            ...DEFAULT_MARKETPLACE_FILTERS,
+            ticketPreset: 'UNDER_1L',
+          });
+          break;
+        case 'SOCIAL_IMPACT':
+          setFilters({
+            ...DEFAULT_MARKETPLACE_FILTERS,
+            socialImpactOnly: true,
+          });
+          break;
+        case 'NRI_USD':
+          setFilters({
+            ...DEFAULT_MARKETPLACE_FILTERS,
+            currency: 'USD',
+          });
+          break;
+      }
+    },
+    []
+  );
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas pb-28">
       <Header overHero />
@@ -401,10 +465,10 @@ export function MarketplaceExplorer({
 
           {/* Compact Deep Royal Purple (#2D1B4E) Hero Anchor */}
           <RoyalHero
-            eyebrow="OPEN INVESTMENT EXPLORER · NO LOGIN REQUIRED"
-            title="One calm marketplace from ₹1,000 Mutual Funds to ₹1 Cr+ Structured & Social Impact sleeves."
-            subtitle="No jargon walls and zero product silos. Explore Principal-Protected MLDs, Northern Arc Social Impact Debt, Centricity & NJ Mutual Funds, SIFs, Real Assets, and Equity PMS/AIFs side by side."
-            className="py-10 md:py-12"
+            eyebrow="OPEN INVESTMENT EXPLORER · NO SIGN-IN REQUIRED"
+            title="Compare 195 vetted investments in one table."
+            subtitle="From ₹1,000 Centricity and NJ Mutual Funds to ₹1 Lakh Principal-Protected MLDs, Northern Arc Social Impact Debt, SIFs, and PMS/AIFs."
+            className="py-9 md:py-11"
             actions={
               <>
                 <PillButton
@@ -429,24 +493,72 @@ export function MarketplaceExplorer({
               </>
             }
             aside={
-              <div className="data-card rounded-callout p-6">
+              <div className="data-card rounded-callout p-5">
                 <p className="text-xs font-medium uppercase tracking-eyebrow text-violet">
-                  HOW ZEROINVEST PICKS WORK
+                  AT A GLANCE
                 </p>
-                <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-cream/85 sm:text-sm">
-                  <li>
-                    <strong className="text-cream">1. Protect your base:</strong> Principal-Protected MLDs & liquid MFs guard Basic Needs in The Vault.
-                  </li>
-                  <li>
-                    <strong className="text-cream">2. Social Impact tie-breaker:</strong> Northern Arc inclusive credit gets priority on comparable yields.
-                  </li>
-                  <li>
-                    <strong className="text-cream">3. Save freely as a guest:</strong> Star any offering, category, or partner — we carry it straight into your Plan when you sign in.
-                  </li>
-                </ul>
+                <div className="mt-3 grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-2xl bg-royal/65 px-2 py-3">
+                    <p className="font-mono text-xl font-bold tabular-nums text-cream">
+                      {catalog.length || 195}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-cream/75">Offerings</p>
+                  </div>
+                  <div className="rounded-2xl bg-royal/65 px-2 py-3">
+                    <p className="font-mono text-xl font-bold tabular-nums text-cream">11</p>
+                    <p className="mt-0.5 text-[11px] text-cream/75">Categories</p>
+                  </div>
+                  <div className="rounded-2xl bg-royal/65 px-2 py-3">
+                    <p className="font-mono text-lg font-bold tabular-nums text-positive-dark">
+                      ₹1k+
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-cream/75">Min Entry</p>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-cream/80">
+                  Star any offering, partner, or category as a guest. Your picks carry straight into your plan on sign-in.
+                </p>
               </div>
             }
           />
+
+          {/* JTBD Intent Quick-Start Bar (Paradox-of-Choice Reduction) */}
+          <div
+            role="region"
+            aria-label="Filter by investment goal"
+            className="mt-6 flex flex-wrap items-center gap-2"
+          >
+            <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              Start by goal:
+            </span>
+            {(
+              [
+                { key: 'ALL', label: `All ${catalog.length || 195} Offerings` },
+                { key: 'BEAT_FD', label: 'Beat Bank FDs Safely' },
+                { key: 'UNDER_1L', label: 'Start Under ₹1 Lakh' },
+                { key: 'SOCIAL_IMPACT', label: 'Social Impact Credit' },
+                { key: 'NRI_USD', label: 'NRI / Global USD' },
+              ] as const
+            ).map((item) => {
+              const active = activeJtbdPreset === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => applyJtbdPreset(item.key)}
+                  className={clsx(
+                    'rounded-full px-4 py-2 text-xs font-medium transition',
+                    active
+                      ? 'bg-royal text-cream shadow-sm'
+                      : 'border border-hairline-md bg-white text-ink-body hover:border-plum hover:text-royal'
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
 
           {/* Unified Cross-Category Filter Bar */}
           <section

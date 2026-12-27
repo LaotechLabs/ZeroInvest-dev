@@ -7,7 +7,10 @@ test.describe('ZeroInvest Platform — UEP Journeys 1–4', () => {
     // 1. Open Marketplace without login
     await page.goto('/marketplace');
     await expect(
-      page.getByText(/One calm marketplace from ₹1,000 Mutual Funds/i)
+      page.getByText(/Compare 195 vetted investments in one table/i)
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /Beat Bank FDs Safely/i })
     ).toBeVisible();
 
     // 2. Filter Under ₹1 Lakh MFs

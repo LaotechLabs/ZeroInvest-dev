@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Compass,
   HeartHandshake,
+  HelpCircle,
   Lock,
   ShieldAlert,
   ShieldCheck,
@@ -45,34 +46,34 @@ const TIER_SHOWCASE: Record<TierId, TierShowcaseDetail> = {
     picks: [
       {
         name: 'Principal-Protected MLDs (Abans & Neo)',
-        note: 'Built-in maturity floor + market upside from ₹1 L.',
+        note: 'Built-in maturity floor plus market upside from ₹1 L.',
       },
       {
         name: 'Northern Arc Social Impact Debt',
-        note: 'Inclusive credit prioritized on comparable yields.',
+        note: 'Inclusive credit prioritized whenever expected yields are comparable.',
       },
       {
         name: 'SIFs & Liquid/Arbitrage MFs',
-        note: 'Start from ₹5,000; 12.5% LTCG tax edge on SIFs/Arbitrage.',
+        note: 'Start from ₹5,000. SIFs and Arbitrage MFs carry 12.5% LTCG tax efficiency.',
       },
     ],
   },
   2: {
     tier: 2,
-    summary: 'Outpaces 6%–8% inflation steadily without daily stock market noise.',
+    summary: 'Outpaces 6%–8% inflation steadily without daily stock market swings.',
     entryLabel: '₹5,000 → ₹1 Cr+',
     picks: [
       {
         name: '150% Nifty Booster PP-MLDs',
-        note: '1.5x Nifty rally upside with a 100% principal floor.',
+        note: '1.5x Nifty upside participation backed by a 100% principal floor.',
       },
       {
         name: 'Real Assets & Performing Credit',
-        note: 'Highways, REITs/InvITs & Northern Arc credit yields.',
+        note: 'Operational highways, REITs/InvITs, and Northern Arc private credit.',
       },
       {
         name: 'Balanced Advantage & Gold MFs/ETFs',
-        note: 'Crisis seatbelts and hybrid compounding from ₹5,000.',
+        note: 'Precious-metal crisis hedges and hybrid compounding from ₹5,000.',
       },
     ],
   },
@@ -83,19 +84,41 @@ const TIER_SHOWCASE: Record<TierId, TierShowcaseDetail> = {
     picks: [
       {
         name: 'Equity PMS & Cat III AIFs',
-        note: 'Motilal Oswal, Alchemy, ITUS, Aionios & NJ factor books.',
+        note: 'Motilal Oswal, Alchemy, ITUS, Aionios, and NJ factor portfolios.',
       },
       {
         name: 'Flexi, Mid & Small-Cap MFs',
-        note: 'Curated Centricity & NJ funds starting at ₹1,000.',
+        note: 'Curated Centricity and NJ equity funds starting at ₹1,000.',
       },
       {
         name: 'GIFT City IFSC & Global USD',
-        note: 'Clean USD routes for NRIs and global families.',
+        note: 'USD-in, USD-out India exposure built for NRIs and global families.',
       },
     ],
   },
 };
+
+const TRUST_SIGNALS = [
+  { value: '195', label: 'Vetted offerings across 11 categories' },
+  { value: '₹1,000', label: 'Starting ticket via Centricity & NJ MFs' },
+  { value: '₹775 Cr+', label: 'Northern Arc AUM (0 defaults since Jan 2019)' },
+  { value: 'Private', label: 'Default report sharing & 1-on-1 Cal.id handoff' },
+] as const;
+
+const OBJECTION_FAQS = [
+  {
+    q: 'Do I need ₹50 Lakh to use ZeroInvest?',
+    a: 'No. Tier-mapped Mutual Funds via Centricity and NJ start at ₹1,000 to ₹5,000, Principal-Protected MLDs start at ₹1 Lakh, and institutional PMS/AIFs scale from ₹50 Lakh to ₹1 Cr+.',
+  },
+  {
+    q: 'What happens if stock markets fall 30%?',
+    a: 'Your Basic Needs and near-term dates stay in Tier 1 (The Vault), shielded from equity drawdowns. Only bounded surplus enters Tier 3, and we show the −30% Year-1 stress impact upfront.',
+  },
+  {
+    q: 'How is my personal financial data shared?',
+    a: 'Every generated plan and shareable report defaults to Private (owner only). You choose if and when to invite specific email IDs or enable a read-only link.',
+  },
+] as const;
 
 export default function HomePage() {
   const [activeTier, setActiveTier] = useState<TierId>(1);
@@ -110,16 +133,16 @@ export default function HomePage() {
         {/* 1. ROYAL HERO (#2D1B4E) — What it is, what you get, where to act */}
         <div className="mx-auto max-w-page px-4 pt-6 sm:px-8">
           <RoyalHero
-            eyebrow="CALM WEALTH · ZERO COMPROMISE"
+            eyebrow="PASSIVE WEALTH PLANNING · INDIA & NRI"
             title="Beat markets passively. Treat your funds like an FD."
             subtitle={
               <p>
                 <strong className="font-medium text-cream">
                   Secure your foundation first, then move upwards.
                 </strong>{' '}
-                Get your financial needs sorted with minimal effort — from{' '}
-                <span className="font-mono tabular-nums text-cream">₹5,000</span> Mutual Funds to{' '}
-                <span className="font-mono tabular-nums text-cream">₹10 Cr+</span> MLDs, Social Impact credit, and PMS/AIFs.
+                Turn life goals into a 3-tier passive plan with minimal intervention, from{' '}
+                <span className="font-mono tabular-nums text-cream">₹1,000</span> Mutual Funds to{' '}
+                <span className="font-mono tabular-nums text-cream">₹1 Cr+</span> MLDs, Social Impact credit, and PMS/AIFs.
               </p>
             }
             actions={
@@ -176,17 +199,28 @@ export default function HomePage() {
           />
         </div>
 
-        {/* 2. WHY ZEROINVEST — Concise 3-card contrast */}
+        {/* 2. VERIFIED PROOF STRIP */}
+        <section className="mx-auto mt-8 max-w-page px-4 sm:px-8" aria-label="Platform highlights">
+          <div className="grid grid-cols-2 gap-4 rounded-card border border-hairline bg-soft p-5 sm:grid-cols-4 sm:p-6">
+            {TRUST_SIGNALS.map((item) => (
+              <div key={item.label} className="px-2">
+                <p className="font-mono text-xl font-bold tabular-nums text-royal sm:text-2xl">
+                  {item.value}
+                </p>
+                <p className="mt-1 text-xs leading-snug text-ink-body">{item.label}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 3. LOSS AVERSION & BARBELL CONTRAST */}
         <section className="mx-auto mt-14 max-w-page px-4 sm:px-8" aria-labelledby="why-heading">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
-              WHY ZEROINVEST
-            </p>
             <h2
               id="why-heading"
-              className="mt-2 font-heading text-3xl font-extrabold tracking-heading text-ink sm:text-4xl"
+              className="font-heading text-3xl font-extrabold tracking-heading text-ink sm:text-4xl"
             >
-              Skip sleepy FDs and stock market panic.
+              Bank FDs lose buying power. Naked stocks risk your dates.
             </h2>
           </div>
 
@@ -196,53 +230,53 @@ export default function HomePage() {
                 Bank FD · ~<SignedReturn value={0.045} /> post-tax
               </Badge>
               <h3 className="mt-3 font-heading text-lg font-extrabold text-ink">
-                Quietly shrinks behind inflation
+                Inflation shrinks idle cash
               </h3>
               <p className="mt-1.5 text-sm text-ink-body">
-                Balance looks safe on paper, while 6%–8% rising costs erode what it buys.
+                A 6.5% FD nets roughly 4.5% after 30% tax, trailing 6%–8% education and living costs.
               </p>
             </DataCard>
 
             <DataCard variant="soft" padding="sm">
               <Badge tone="negative" icon={<ShieldAlert className="h-3.5 w-3.5 stroke-[1.5]" />}>
-                Naked Equity · −20% to −30% dips
+                Unhedged Equity · −20% to −30% dips
               </Badge>
               <h3 className="mt-3 font-heading text-lg font-extrabold text-ink">
-                Crashes hit right before milestones
+                Drawdowns hit fixed family dates
               </h3>
               <p className="mt-1.5 text-sm text-ink-body">
-                A <TabularInr amount={2500000} /> college fund drops to{' '}
-                <TabularInr amount={1750000} className="font-semibold text-negative" /> when timing turns sour.
+                A <TabularInr amount={2500000} /> college corpus drops to{' '}
+                <TabularInr amount={1750000} className="font-semibold text-negative" /> if a 30% crash lands before admission year.
               </p>
             </DataCard>
 
             <DataCard variant="highlight" padding="sm">
               <Badge tone="positive" icon={<ShieldCheck className="h-3.5 w-3.5 stroke-[1.5]" />}>
-                ZeroInvest · Keep seed, sow extra
+                ZeroInvest Barbell · Foundation first
               </Badge>
               <h3 className="mt-3 font-heading text-lg font-extrabold text-royal">
-                FD-like calm, smarter compounding
+                Protect the base, compound the surplus
               </h3>
               <p className="mt-1.5 text-sm text-ink-body">
-                Protect basic needs in Tier 1 first. Let vetted partners grow your surplus.
+                Ring-fence basic needs in Tier 1 first, pace inflation in Tier 2, and grow only extra capital in Tier 3.
               </p>
             </DataCard>
           </div>
         </section>
 
-        {/* 3. INTERACTIVE 3-TIER ENGINE + PRIORITY HIGHLIGHTS */}
+        {/* 4. INTERACTIVE 3-TIER ENGINE */}
         <section className="mx-auto mt-14 max-w-page px-4 sm:px-8" aria-labelledby="tiers-heading">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
-                THREE LANES · ONE UNIFIED ENGINE
-              </p>
               <h2
                 id="tiers-heading"
-                className="mt-2 font-heading text-3xl font-extrabold tracking-heading text-ink sm:text-4xl"
+                className="font-heading text-3xl font-extrabold tracking-heading text-ink sm:text-4xl"
               >
-                Click any tier to see how it works.
+                One ladder across three tiers.
               </h2>
+              <p className="mt-1.5 text-sm text-ink-body">
+                Select a tier to inspect how vetted partner instruments fit inside it.
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge tone="plum" icon={<Lock className="h-3.5 w-3.5 stroke-[1.5]" />}>
@@ -288,7 +322,6 @@ export default function HomePage() {
             })}
           </div>
 
-          {/* Selected Tier Snapshot */}
           <DataCard variant="soft" padding="md" className="mt-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
               <div className="flex items-center gap-2.5">
@@ -317,21 +350,39 @@ export default function HomePage() {
           </DataCard>
         </section>
 
-        {/* 4. SINGLE DARK ANCHOR — 3-step summary + action */}
+        {/* 5. OBJECTION HANDLING (3 concise investor questions) */}
+        <section className="mx-auto mt-14 max-w-page px-4 sm:px-8" aria-labelledby="faq-heading">
+          <h2
+            id="faq-heading"
+            className="font-heading text-2xl font-extrabold tracking-heading text-ink sm:text-3xl"
+          >
+            Common questions before you start
+          </h2>
+          <div className="mt-5 grid gap-5 md:grid-cols-3">
+            {OBJECTION_FAQS.map((item) => (
+              <DataCard key={item.q} variant="elevated" padding="sm">
+                <p className="flex items-start gap-2 font-heading text-base font-extrabold text-royal">
+                  <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-plum stroke-[1.5]" />
+                  <span>{item.q}</span>
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-ink-body">{item.a}</p>
+              </DataCard>
+            ))}
+          </div>
+        </section>
+
+        {/* 6. SINGLE DARK ANCHOR — 3-step summary + action */}
         <section className="mx-auto mt-14 max-w-page px-4 sm:px-8">
           <DataCard variant="dark-anchor" padding="lg">
             <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
               <div className="max-w-2xl">
-                <p className="text-xs font-medium uppercase tracking-eyebrow text-violet">
-                  READY IN 3 MINUTES
-                </p>
-                <h2 className="mt-2 font-heading text-2xl font-extrabold text-cream sm:text-3xl">
-                  Get your goals sorted — with minimal intervention.
+                <h2 className="font-heading text-2xl font-extrabold text-cream sm:text-3xl">
+                  Build your passive plan in about 3 minutes.
                 </h2>
                 <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-cream/85">
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5 text-positive-dark stroke-[1.5]" />
-                    <span>1. Explore open Marketplace</span>
+                    <span>1. Compare 195 offerings openly</span>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5 text-positive-dark stroke-[1.5]" />
