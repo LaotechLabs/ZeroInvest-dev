@@ -416,7 +416,10 @@ export function ReportView({
                   ) : null}
                   {ev.projectedPortfolioValueInr !== undefined ? (
                     <span className="rounded-lg border border-positive/25 bg-positive/5 px-2.5 py-1 font-mono font-semibold text-positive-bold">
-                      Total Money Projected ({ev.year}): <TabularInr amount={ev.projectedPortfolioValueInr} />
+                      {ev.type === 'GOAL_FUNDED'
+                        ? `Left Across All 3 Tiers After Goal (${ev.year}): `
+                        : `Total Money Projected (${ev.year}): `}
+                      <TabularInr amount={ev.projectedPortfolioValueInr} />
                     </span>
                   ) : null}
                 </div>

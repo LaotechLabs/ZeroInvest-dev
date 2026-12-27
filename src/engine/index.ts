@@ -732,10 +732,46 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     totalAllocated > 0
       ? tiers.reduce((s, t) => s + t.expectedReturnMin * t.allocatedInr, 0) / totalAllocated
       : 0.1;
+
+  // Simulate year-by-year net portfolio across all 3 tiers so every goal withdrawal
+  // is subtracted chronologically and reflected in both that goal card and later years.
+  const annualSip = Math.max(0, profile.monthlyInvestableInr) * 12;
+  const sortedGoalBreakdowns = [...goalBreakdowns].sort((a, b) => a.yearsLeft - b.yearsLeft);
+  const goalsByYearsOffset = new Map<number, typeof goalBreakdowns>();
+  let maxGoalOffset = 4;
+  for (const gb of sortedGoalBreakdowns) {
+    const offset = Math.max(1, gb.yearsLeft);
+    if (offset > maxGoalOffset) maxGoalOffset = offset;
+    const list = goalsByYearsOffset.get(offset) ?? [];
+    list.push(gb);
+    goalsByYearsOffset.set(offset, list);
+  }
+
+  const netPortfolioAfterYear = new Map<number, number>();
+  const goalWithdrawalSnapshots = new Map<
+    string,
+    { beforeInr: number; withdrawInr: number; afterInr: number }
+  >();
+
+  let runningBalance = capital;
+  for (let yr = 1; yr <= maxGoalOffset + 2; yr++) {
+    runningBalance = Math.round(runningBalance * (1 + blendedRate) + annualSip);
+    const dueGoals = goalsByYearsOffset.get(yr) ?? [];
+    for (const gb of dueGoals) {
+      const beforeInr = runningBalance;
+      const withdrawInr = gb.futureNeedInr;
+      const afterInr = Math.max(0, beforeInr - withdrawInr);
+      goalWithdrawalSnapshots.set(gb.goalId, { beforeInr, withdrawInr, afterInr });
+      runningBalance = afterInr;
+    }
+    netPortfolioAfterYear.set(yr, runningBalance);
+  }
+
   const projectTotalPortfolio = (yearsFromNow: number): number => {
     const yrs = Math.max(1, yearsFromNow);
+    const cached = netPortfolioAfterYear.get(yrs);
+    if (cached !== undefined) return cached;
     const lumpGrowth = calculateFloor(capital, blendedRate, yrs);
-    const annualSip = Math.max(0, profile.monthlyInvestableInr) * 12;
     const sipGrowth =
       annualSip > 0 && blendedRate > 0
         ? Math.round(annualSip * ((Math.pow(1 + blendedRate, yrs) - 1) / blendedRate))
@@ -849,17 +885,27 @@ export const computeDeterministicPlan: ComputeDeterministicPlanFn = (
     });
   }
 
-  for (const gb of goalBreakdowns) {
+  for (const gb of sortedGoalBreakdowns) {
     const goalYear = Math.max(referenceYear + 1, referenceYear + gb.yearsLeft);
+    const snap = goalWithdrawalSnapshots.get(gb.goalId) ?? {
+      beforeInr: projectTotalPortfolio(Math.max(1, gb.yearsLeft)),
+      withdrawInr: gb.futureNeedInr,
+      afterInr: Math.max(0, projectTotalPortfolio(Math.max(1, gb.yearsLeft)) - gb.futureNeedInr),
+    };
+    const calculationNote =
+      snap.beforeInr >= snap.withdrawInr
+        ? `Once you take out ${formatSimpleInr(snap.withdrawInr)} for "${gb.title}" from your ${formatSimpleInr(snap.beforeInr)} across all 3 tiers (${formatSimpleInr(snap.beforeInr)} − ${formatSimpleInr(snap.withdrawInr)}), you still have ${formatSimpleInr(snap.afterInr)} left invested.`
+        : `Your projected total across all 3 tiers is ${formatSimpleInr(snap.beforeInr)}, so taking out ${formatSimpleInr(snap.withdrawInr)} (${formatSimpleInr(snap.beforeInr)} − ${formatSimpleInr(snap.withdrawInr)}) leaves ₹0 with a ${formatSimpleInr(snap.withdrawInr - snap.beforeInr)} gap — consider adding monthly savings or extending the timeline.`;
+
     roadmapEvents.push({
       year: goalYear,
       type: 'GOAL_FUNDED',
       title: `Ready to pay for: ${gb.title}`,
-      summary: `Your "${gb.title}" goal costs ${formatSimpleInr(gb.costTodayInr)} today and grows to ${formatSimpleInr(gb.futureNeedInr)} needed in ${goalYear} (after ${Math.round(inflationRate * 100)}% yearly price rise over ${gb.yearsLeft} year${gb.yearsLeft === 1 ? '' : 's'}).`,
+      summary: `Your "${gb.title}" goal costs ${formatSimpleInr(gb.costTodayInr)} today and grows to ${formatSimpleInr(gb.futureNeedInr)} needed in ${goalYear} (after ${Math.round(inflationRate * 100)}% yearly price rise over ${gb.yearsLeft} year${gb.yearsLeft === 1 ? '' : 's'}). ${calculationNote}`,
       estimatedValueInr: gb.futureNeedInr,
-      valueLabel: `Amount Set Aside for "${gb.title}"`,
-      projectedPortfolioValueInr: projectTotalPortfolio(Math.max(1, gb.yearsLeft)),
-      actionNote: `About 6 to 12 months before you need to pay for "${gb.title}", move ${formatSimpleInr(gb.futureNeedInr)} into a regular bank account or instant-withdrawal fund so a sudden market dip never affects your plans.`,
+      valueLabel: `Amount Taken Out for "${gb.title}"`,
+      projectedPortfolioValueInr: snap.afterInr,
+      actionNote: `About 6 to 12 months before you need to pay for "${gb.title}", move ${formatSimpleInr(gb.futureNeedInr)} into a regular bank account or instant-withdrawal fund so a sudden market dip never affects your plans. The remaining ${formatSimpleInr(snap.afterInr)} stays invested across your tiers.`,
     });
   }
 

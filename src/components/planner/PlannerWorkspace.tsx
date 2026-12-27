@@ -1872,7 +1872,9 @@ export function PlannerWorkspace({
                             {ev.projectedPortfolioValueInr !== undefined ? (
                               <div className="rounded-xl border border-positive/25 bg-positive/5 px-3.5 py-2">
                                 <p className="text-[11px] font-medium text-ink-muted">
-                                  Total Money You&apos;re Projected to Have ({ev.year})
+                                  {ev.type === 'GOAL_FUNDED'
+                                    ? `Amount Left Across All 3 Tiers After Goal (${ev.year})`
+                                    : `Total Money You're Projected to Have (${ev.year})`}
                                 </p>
                                 <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-positive-bold">
                                   <TabularInr amount={ev.projectedPortfolioValueInr} />
