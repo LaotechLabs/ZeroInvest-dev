@@ -204,6 +204,36 @@ export function ReportView({
         </div>
       ) : null}
 
+      {plan.profile.isAccredited || plan.profile.isNri ? (
+        <DataCard variant="elevated" data-testid="investor-eligibility-notice">
+          <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">
+            ELIGIBILITY DETECTED
+          </p>
+          <h2 className="mt-1 font-heading text-xl font-extrabold text-royal">
+            Specialised Investor Routes Unlocked
+          </h2>
+          <div className="mt-3 space-y-2 text-sm text-ink-body">
+            {plan.profile.isAccredited ? (
+              <p>
+                <strong className="text-ink-dark">SEBI Accredited Investor Eligibility:</strong>{' '}
+                Based on your declared income/liquid assets, ZeroInvest automatically enabled{' '}
+                <strong className="text-ink-dark">SEBI Accredited Investor</strong> status,
+                unlocking lower <strong className="text-ink-dark">₹1 L minimum entry</strong> for
+                Specialised Investment Funds (SIFs) in your plan (subject to standard SEBI
+                accreditation KYC at onboarding).
+              </p>
+            ) : null}
+            {plan.profile.isNri ? (
+              <p>
+                <strong className="text-ink-dark">NRI / Global Indian Route:</strong> Based on
+                your residency status, <strong className="text-ink-dark">GIFT City and USD-denominated sleeves</strong>{' '}
+                are unlocked alongside domestic INR allocations (subject to FEMA/NRE/NRO documentation).
+              </p>
+            ) : null}
+          </div>
+        </DataCard>
+      ) : null}
+
       {/* Section 1: Life Goals Breakdown */}
       <DataCard variant="elevated">
         <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">

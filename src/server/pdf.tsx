@@ -223,6 +223,26 @@ export function ZeroInvestPdfDocument({
           </View>
         </View>
 
+        {/* Eligibility Note (when Accredited Investor or NRI detected) */}
+        {plan.profile.isAccredited || plan.profile.isNri ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Investor Eligibility & Route Notes</Text>
+            {plan.profile.isAccredited ? (
+              <Text style={{ fontSize: 9, lineHeight: 1.4, color: '#3F3457', marginBottom: 4 }}>
+                SEBI Accredited Investor Eligibility: Automatically detected from your declared
+                income/liquid assets. Unlocks INR 1 L minimum entry for Specialised Investment
+                Funds (SIFs) in your plan, subject to standard SEBI accreditation KYC at onboarding.
+              </Text>
+            ) : null}
+            {plan.profile.isNri ? (
+              <Text style={{ fontSize: 9, lineHeight: 1.4, color: '#3F3457', marginBottom: 4 }}>
+                NRI / Global Indian Route: Unlocks GIFT City and USD-denominated sleeves alongside
+                domestic INR allocations, subject to FEMA/NRE/NRO documentation.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Life Goals Breakdown Table */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>1. Inflation-Adjusted Life Goals</Text>

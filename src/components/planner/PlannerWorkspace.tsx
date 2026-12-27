@@ -122,6 +122,7 @@ export function PlannerWorkspace({
   // View state: intake (S2) vs active plan (S3)
   const [activeView, setActiveView] = useState<'intake' | 'plan'>('intake');
   const [profile, setProfile] = useState<UserFinanceProfile>(DEFAULT_PROFILE);
+  const [incomeBracket, setIncomeBracket] = useState<'BELOW_1CR' | '1CR_TO_2CR' | '2CR_PLUS'>('BELOW_1CR');
   const [goals, setGoals] = useState<LifeGoal[]>([]);
   const [useAi, setUseAi] = useState(true);
 
@@ -191,6 +192,7 @@ export function PlannerWorkspace({
         if (current.plan) {
           setPlan(current.plan);
           setProfile(current.plan.profile);
+          setIncomeBracket(current.plan.profile.isAccredited ? '2CR_PLUS' : 'BELOW_1CR');
           setGoals(current.plan.goals);
           setActiveView('plan');
         }
@@ -212,6 +214,7 @@ export function PlannerWorkspace({
 
   const handleLoadExampleProfile = () => {
     setProfile({ ...EXAMPLE_USER_PROFILE });
+    setIncomeBracket(EXAMPLE_USER_PROFILE.isAccredited ? '2CR_PLUS' : 'BELOW_1CR');
     setGoals(EXAMPLE_LIFE_GOALS.map((g) => ({ ...g })));
     setGoalError(null);
     setComputeError(null);
@@ -285,8 +288,15 @@ export function PlannerWorkspace({
     setComputing(true);
     try {
       if (plan) setPreviousPlanSnapshot(plan);
+      const resolvedProfile: UserFinanceProfile = {
+        ...profile,
+        isAccredited:
+          incomeBracket === '2CR_PLUS' ||
+          profile.investableCapitalInr + profile.existingSafeReservesInr >= 37_500_000,
+      };
+      setProfile(resolvedProfile);
       const res = await client.computePlan({
-        profile,
+        profile: resolvedProfile,
         goals,
         preferences: overridePrefs ?? preferences,
         useAi: requestedAi,
@@ -674,27 +684,48 @@ export function PlannerWorkspace({
                     </label>
                   </div>
 
-                  {/* NRI & Accredited Investor Toggles */}
-                  <div className="mt-4 flex flex-wrap gap-4 text-xs text-ink-body">
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-hairline-md bg-soft px-3.5 py-2">
-                      <input
-                        type="checkbox"
-                        checked={profile.isNri}
-                        onChange={(e) => setProfile((p) => ({ ...p, isNri: e.target.checked }))}
-                        className="rounded border-hairline-md text-plum focus:ring-plum"
-                      />
-                      <span>I am an NRI / Global Indian (unlocks USD sleeves)</span>
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-hairline-md bg-soft px-3.5 py-2">
-                      <input
-                        type="checkbox"
-                        checked={profile.isAccredited}
+                  {/* Residency & Income/Net Worth Details (auto-determines eligibility) */}
+                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                    <label className="block text-xs font-semibold text-ink-body">
+                      <span>Residency Status</span>
+                      <select
+                        aria-label="Residency Status"
+                        value={profile.isNri ? 'NRI' : 'RESIDENT'}
                         onChange={(e) =>
-                          setProfile((p) => ({ ...p, isAccredited: e.target.checked }))
+                          setProfile((p) => ({ ...p, isNri: e.target.value === 'NRI' }))
                         }
-                        className="rounded border-hairline-md text-plum focus:ring-plum"
-                      />
-                      <span>Accredited Investor (₹1 L SIF access)</span>
+                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm font-medium text-ink-dark focus:border-plum focus:outline-none"
+                      >
+                        <option value="RESIDENT">Resident Indian (INR portfolios)</option>
+                        <option value="NRI">NRI / Global Indian (also enables USD sleeves)</option>
+                      </select>
+                    </label>
+                    <label className="block text-xs font-semibold text-ink-body">
+                      <span>Annual Income or Net Worth</span>
+                      <select
+                        aria-label="Annual Income or Net Worth"
+                        value={incomeBracket}
+                        onChange={(e) => {
+                          const next = e.target.value as 'BELOW_1CR' | '1CR_TO_2CR' | '2CR_PLUS';
+                          setIncomeBracket(next);
+                          setProfile((p) => ({
+                            ...p,
+                            isAccredited:
+                              next === '2CR_PLUS' ||
+                              p.investableCapitalInr + p.existingSafeReservesInr >= 37_500_000,
+                          }));
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm font-medium text-ink-dark focus:border-plum focus:outline-none"
+                      >
+                        <option value="BELOW_1CR">Below ₹1 Crore annual income</option>
+                        <option value="1CR_TO_2CR">₹1 Crore – ₹2 Crore annual income</option>
+                        <option value="2CR_PLUS">
+                          ₹2 Crore+ annual income or ₹7.5 Crore+ net worth
+                        </option>
+                      </select>
+                      <span className="mt-1 block text-[11px] font-normal text-ink-muted">
+                        Used to automatically check institutional minimum eligibility for your report.
+                      </span>
                     </label>
                   </div>
 

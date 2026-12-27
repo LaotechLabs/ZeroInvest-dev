@@ -122,4 +122,56 @@ describe('Module M3: Auth Gate, Planner, Tier Drawer & Report UI', () => {
       expect(onUpdateShare).toHaveBeenCalledWith('PUBLIC', []);
     });
   });
+
+  it('auto-determines SEBI Accredited Investor eligibility from plain-English income details and notes it in the report', async () => {
+    const client = resetMockPlatformClient();
+    await client.signInWithEmail('hnw@example.com', 'HNW User');
+
+    render(<PlannerWorkspace client={client} skipAuthRedirect />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /Try an example profile/i }).length).toBeGreaterThan(0);
+    });
+
+    // Jargon checkbox must not appear in intake
+    expect(screen.queryByText(/Accredited Investor \(₹1 L SIF access\)/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Try an example profile/i })[0]);
+
+    // Select ₹2 Crore+ income / ₹7.5 Crore+ net worth & NRI status in plain English
+    fireEvent.change(screen.getByLabelText(/Annual Income or Net Worth/i), {
+      target: { value: '2CR_PLUS' },
+    });
+    fireEvent.change(screen.getByLabelText(/Residency Status/i), {
+      target: { value: 'NRI' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Build My ZeroInvest Plan/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('planner-results-view')).toBeInTheDocument();
+    });
+
+    const current = await client.getCurrentPlan();
+    expect(current.plan?.profile.isAccredited).toBe(true);
+    expect(current.plan?.profile.isNri).toBe(true);
+
+    // Render ReportView with the computed plan and verify eligibility notice
+    render(
+      <ReportView
+        plan={current.plan!}
+        share={current.share!}
+        offerings={SEED_OFFERINGS}
+        representatives={SEED_REPRESENTATIVES}
+        defaultCalIdUrl="https://cal.id/divyam/discovery-call"
+        pdfUrl={`/api/reports/${current.plan!.id}/pdf`}
+        ownerEmail="hnw@example.com"
+        isOwner
+      />
+    );
+
+    const notice = screen.getByTestId('investor-eligibility-notice');
+    expect(notice).toHaveTextContent(/SEBI Accredited Investor Eligibility/i);
+    expect(notice).toHaveTextContent(/₹1 L minimum entry/i);
+    expect(notice).toHaveTextContent(/NRI \/ Global Indian Route/i);
+  });
 });
