@@ -595,7 +595,7 @@ export function MarketplaceExplorer({
           {/* Unified Cross-Category Filter Bar */}
           <section
             aria-label="Unified Marketplace Filters"
-            className="mt-8 rounded-card border border-hairline bg-soft p-5 shadow-zen sm:p-7"
+            className="mt-6 rounded-[24px] border border-hairline bg-soft p-4 shadow-zen sm:mt-8 sm:rounded-card sm:p-7"
           >
             {/* Row 1: Search + Social Impact Quick Pill + Currency Toggle + Category/Partner Pref Drawer Toggle */}
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -776,7 +776,7 @@ export function MarketplaceExplorer({
                     role="listbox"
                     aria-multiselectable="true"
                     aria-label="Instrument Type options"
-                    className="absolute right-0 z-30 mt-1.5 w-full min-w-[280px] rounded-2xl border border-hairline-md bg-white p-2 shadow-zen"
+                    className="absolute left-0 right-0 z-30 mt-1.5 w-full rounded-2xl border border-hairline-md bg-white p-2 shadow-zen sm:left-auto sm:min-w-[280px]"
                   >
                     <div className="flex items-center justify-between border-b border-hairline px-2.5 pb-2 pt-1">
                       <span className="text-[11px] font-semibold text-ink-muted">
@@ -1312,7 +1312,7 @@ export function MarketplaceExplorer({
                   key={item.id}
                   className="inline-flex items-center gap-1.5 rounded-full border border-plum/30 bg-mist px-3 py-1 text-xs font-medium text-royal"
                 >
-                  <span className="max-w-[180px] truncate">{item.name}</span>
+                  <span className="max-w-[130px] truncate sm:max-w-[180px]">{item.name}</span>
                   <button
                     type="button"
                     onClick={() => handleToggleCompare(item.id)}

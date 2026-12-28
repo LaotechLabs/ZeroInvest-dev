@@ -362,7 +362,7 @@ export default function ReportsOwnerPage() {
                 return (
                   <div
                     key={entry.plan.id}
-                    className={`flex min-w-[260px] shrink-0 flex-col justify-between rounded-2xl border px-4 py-3 text-left transition ${
+                    className={`flex min-w-[235px] shrink-0 flex-col justify-between rounded-2xl border px-3.5 py-3 text-left transition sm:min-w-[260px] sm:px-4 ${
                       isSelected
                         ? 'border-plum bg-white shadow-zen-light ring-2 ring-plum/15'
                         : 'border-hairline bg-white/75 hover:border-plum/50 hover:bg-white'
@@ -434,7 +434,7 @@ export default function ReportsOwnerPage() {
               if (e.target === e.currentTarget && !deletingId) setConfirmDeleteEntry(null);
             }}
           >
-            <div className="w-full max-w-md rounded-hero border border-hairline bg-canvas p-6 shadow-zen">
+            <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-[24px] border border-hairline bg-canvas p-5 shadow-zen sm:rounded-hero sm:p-6">
               <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-negative/10 text-negative">
                   <AlertTriangle className="h-5 w-5 stroke-[1.5]" />

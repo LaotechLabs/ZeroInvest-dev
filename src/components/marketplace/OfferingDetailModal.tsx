@@ -88,7 +88,7 @@ export function OfferingDetailModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-hero border border-hairline bg-canvas p-6 shadow-zen sm:p-8">
+      <div className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-[24px] border border-hairline bg-canvas p-4 shadow-zen sm:rounded-hero sm:p-8">
         {/* Top Header */}
         <div className="flex items-start justify-between gap-4 border-b border-hairline pb-5">
           <div>
@@ -191,7 +191,7 @@ export function OfferingDetailModal({
                 <span className="text-xs text-ink-muted">Benchmark: {offering.benchmark}</span>
               ) : null}
             </div>
-            <div className="mt-3 grid grid-cols-4 gap-3 text-center">
+            <div className="mt-3 grid grid-cols-2 gap-2.5 text-center sm:grid-cols-4 sm:gap-3">
               {(
                 [
                   { label: '1Y', value: offering.historicalReturns.y1 },

@@ -10,11 +10,13 @@
   }
 
   html {
-    scroll-padding-block-start: 6.5rem;
+    scroll-padding-block-start: 7.5rem;
+    overflow-x: clip;
   }
 
   body {
     overflow-x: clip;
+    max-width: 100%;
   }
 
   h1, h2, h3, h4 {

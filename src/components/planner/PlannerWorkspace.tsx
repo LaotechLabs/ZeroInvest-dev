@@ -1402,7 +1402,7 @@ export function PlannerWorkspace({
                       onChange={(e) => setChatInput(e.target.value)}
                       placeholder="Reply to the AI Planner (optional)..."
                       aria-label="Reply to AI Planner"
-                      className="flex-1 rounded-xl border border-hairline-md bg-white px-4 py-2.5 text-sm text-ink focus:border-plum focus:outline-none"
+                      className="min-w-0 flex-1 rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm text-ink focus:border-plum focus:outline-none sm:px-4"
                     />
                     <PillButton
                       type="submit"
@@ -2000,7 +2000,7 @@ export function PlannerWorkspace({
                         onChange={(e) => setChatInput(e.target.value)}
                         placeholder="Ask for a plan change or explanation..."
                         aria-label="Ask AI Planner to modify or explain plan"
-                        className="flex-1 rounded-xl border border-hairline-md bg-white px-4 py-2.5 text-sm text-ink focus:border-plum focus:outline-none"
+                        className="min-w-0 flex-1 rounded-xl border border-hairline-md bg-white px-3.5 py-2.5 text-sm text-ink focus:border-plum focus:outline-none sm:px-4"
                       />
                       <PillButton
                         type="submit"
@@ -2017,7 +2017,7 @@ export function PlannerWorkspace({
               </DataCard>
 
               {/* Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-hairline bg-soft p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-hairline bg-soft p-4 sm:rounded-card sm:p-6">
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
                     href="/reports"

@@ -172,24 +172,24 @@ export function OfferingCard({
         </div>
 
         {/* Core Financial Metrics (Single unified surface — no nested card clutter) */}
-        <div className="mt-5 grid grid-cols-3 gap-3 rounded-2xl bg-soft p-4">
-          <div>
+        <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-2xl bg-soft p-3.5 sm:mt-5 sm:grid-cols-3 sm:gap-3 sm:p-4">
+          <div className="min-w-0">
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               Min Ticket
             </p>
-            <p className="mt-1 text-base font-bold text-ink">
+            <p className="mt-1 text-sm font-bold text-ink sm:text-base">
               <TabularInr amount={offering.minTicket} currency={offering.currency} />
             </p>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               Design Aim
             </p>
-            <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-positive-bold">
+            <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-positive-bold sm:text-sm">
               {formatReturnRange(offering.expectedReturnMin, offering.expectedReturnMax)}
             </p>
           </div>
-          <div>
+          <div className="col-span-2 min-w-0 border-t border-hairline/70 pt-2 sm:col-span-1 sm:border-t-0 sm:pt-0">
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               Lock-In
             </p>

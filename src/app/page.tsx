@@ -208,15 +208,15 @@ export default function HomePage() {
 
         {/* 2. VERIFIED PARTNERS STRIP */}
         <section className="mx-auto mt-8 max-w-page px-4 sm:px-8" aria-label="Verified partners">
-          <div className="flex flex-col gap-4 rounded-card border border-hairline bg-white px-5 py-5 shadow-zen-light sm:px-7 sm:py-6 xl:flex-row xl:items-center xl:gap-6">
-            <span className="shrink-0 text-[11px] font-medium uppercase tracking-eyebrow text-ink-muted">
+          <div className="flex flex-col gap-4 rounded-[24px] border border-hairline bg-white px-4 py-5 shadow-zen-light sm:rounded-card sm:px-7 sm:py-6 xl:flex-row xl:items-center xl:gap-6">
+            <span className="shrink-0 text-center text-[11px] font-medium uppercase tracking-eyebrow text-ink-muted xl:text-left">
               Verified Partners
             </span>
-            <div className="flex flex-1 flex-wrap items-center justify-center gap-x-5 gap-y-4 sm:gap-x-6 xl:justify-between">
+            <div className="flex flex-1 flex-wrap items-center justify-center gap-x-4 gap-y-3.5 sm:gap-x-6 sm:gap-y-4 xl:justify-between">
               {VERIFIED_PARTNERS.map((partner) => (
                 <div
                   key={partner.name}
-                  className="flex h-10 items-center justify-center"
+                  className="flex h-9 items-center justify-center sm:h-10"
                   title={partner.name}
                 >
                   <img
@@ -224,7 +224,7 @@ export default function HomePage() {
                     alt={partner.name}
                     width={partner.width}
                     height={partner.height}
-                    className="max-h-9 w-auto max-w-[92px] object-contain sm:max-w-[100px]"
+                    className="max-h-7 w-auto max-w-[82px] object-contain sm:max-h-9 sm:max-w-[100px]"
                     loading="lazy"
                   />
                 </div>

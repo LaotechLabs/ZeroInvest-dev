@@ -136,7 +136,7 @@ export function SharePermissionsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl rounded-hero border border-hairline bg-canvas p-6 shadow-zen sm:p-8">
+      <div className="max-h-[90dvh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-[24px] border border-hairline bg-canvas p-4 shadow-zen sm:rounded-hero sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-eyebrow text-plum">

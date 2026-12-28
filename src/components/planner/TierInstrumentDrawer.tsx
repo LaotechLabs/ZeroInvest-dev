@@ -195,7 +195,7 @@ export function TierInstrumentDrawer({
                             onSwapInstrument(tierAllocation.tier, inst.offeringId, e.target.value);
                           }
                         }}
-                        className="flex-1 min-w-[200px] rounded-xl border border-hairline-md bg-white px-3 py-1.5 text-xs text-ink focus:border-plum focus:outline-none"
+                        className="min-w-0 flex-1 rounded-xl border border-hairline-md bg-white px-3 py-1.5 text-xs text-ink focus:border-plum focus:outline-none sm:min-w-[200px]"
                       >
                         {eligibleSwapOptions.map((opt) => (
                           <option key={opt.id} value={opt.id}>

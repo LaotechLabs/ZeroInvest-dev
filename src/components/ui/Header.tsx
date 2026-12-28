@@ -68,14 +68,14 @@ export function Header({ overHero = false }: HeaderProps) {
   return (
     <header
       className={clsx(
-        'sticky top-0 z-40 h-24 w-full backdrop-blur-md transition-colors',
+        'sticky top-0 z-40 w-full backdrop-blur-md transition-colors',
         overHero
-          ? 'border-b border-hairline-dark bg-royal/90 text-cream'
-          : 'border-b border-hairline bg-white/90 text-ink'
+          ? 'border-b border-hairline-dark bg-royal/95 text-cream'
+          : 'border-b border-hairline bg-white/95 text-ink'
       )}
     >
-      <div className="mx-auto flex h-full max-w-page items-center justify-between px-4 sm:px-8">
-        <Link href="/" className="flex items-center gap-3 focus:outline-none" aria-label="ZeroInvest Home">
+      <div className="mx-auto flex h-16 max-w-page items-center justify-between gap-2 px-4 sm:h-20 sm:px-8 md:h-24">
+        <Link href="/" className="flex shrink-0 items-center gap-2 focus:outline-none" aria-label="ZeroInvest Home">
           <img
             src={
               overHero
@@ -83,7 +83,7 @@ export function Header({ overHero = false }: HeaderProps) {
                 : '/logos/zeroinvest-lockup-light.svg'
             }
             alt="ZeroInvest"
-            className="h-8 w-auto min-w-[120px] sm:h-9"
+            className="h-7 w-auto min-w-[104px] sm:h-9 sm:min-w-[120px]"
           />
         </Link>
 
@@ -132,18 +132,19 @@ export function Header({ overHero = false }: HeaderProps) {
           ) : null}
 
           {session ? (
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               <Link
                 href="/reports"
                 className={clsx(
-                  'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium transition sm:text-sm',
+                  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition sm:px-4 sm:py-2 sm:text-sm',
                   overHero
                     ? 'bg-plum text-cream hover:bg-plum-hover-dark'
                     : 'bg-mist text-royal hover:bg-lilac'
                 )}
               >
-                <FileText className="h-4 w-4 stroke-[1.5]" />
-                <span>My Plan & Report</span>
+                <FileText className="h-3.5 w-3.5 shrink-0 stroke-[1.5] sm:h-4 sm:w-4" />
+                <span className="sm:hidden">My Reports</span>
+                <span className="hidden sm:inline">My Plan &amp; Report</span>
               </Link>
               <span
                 className={clsx(
@@ -173,42 +174,50 @@ export function Header({ overHero = false }: HeaderProps) {
             <Link
               href="/auth"
               className={clsx(
-                'inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition',
+                'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-medium transition sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm',
                 overHero
                   ? 'bg-plum text-cream hover:bg-plum-hover-dark'
                   : 'bg-plum text-white hover:bg-plum-hover'
               )}
             >
-              <LogIn className="h-4 w-4 stroke-[1.5]" />
-              <span>Log In / Sign Up</span>
+              <LogIn className="h-3.5 w-3.5 shrink-0 stroke-[1.5] sm:h-4 sm:w-4" />
+              <span className="sm:hidden">Sign In</span>
+              <span className="hidden sm:inline">Log In / Sign Up</span>
             </Link>
           )}
         </div>
       </div>
 
       {/* Mobile quick nav strip */}
-      <div
+      <nav
+        aria-label="Mobile Navigation"
         className={clsx(
-          'flex items-center justify-around border-t py-2 text-xs md:hidden',
+          'flex items-center justify-around border-t px-2 py-2 text-xs md:hidden',
           overHero ? 'border-hairline-dark bg-royal text-cream' : 'border-hairline bg-soft text-ink'
         )}
       >
         {navItems.map((item) => {
           const isActive = pathname === item.href || pathname?.startsWith(`${item.href}/`);
+          const Icon = item.icon;
           return (
             <Link
               key={item.href}
               href={item.href}
               className={clsx(
-                'px-3 py-1 font-medium',
-                isActive ? (overHero ? 'text-violet' : 'text-plum') : 'opacity-80'
+                'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium transition',
+                isActive
+                  ? overHero
+                    ? 'bg-royal-slate/80 text-violet'
+                    : 'bg-mist text-plum font-semibold'
+                  : 'opacity-85'
               )}
             >
-              {item.label}
+              <Icon className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+              <span>{item.label === 'ZeroInvest Planner' ? 'Planner' : item.label}</span>
             </Link>
           );
         })}
-      </div>
+      </nav>
     </header>
   );
 }
